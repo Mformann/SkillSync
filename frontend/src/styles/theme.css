@@ -238,6 +238,11 @@ button {
     outline-offset: 3px;
   }
 
+  /* RouteFocus uses the page heading as an announcement target, not an interactive control. */
+  [data-route-focus="true"]:focus {
+    outline: none;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);

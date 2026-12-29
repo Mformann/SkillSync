@@ -11,6 +11,7 @@ export function RouteFocus() {
       const heading = root.querySelector<HTMLElement>("main h1, [role=main] h1");
       if (!heading) return false;
       heading.tabIndex = -1;
+      heading.setAttribute("data-route-focus", "true");
       heading.focus({ preventScroll: true });
       if (!window.location.hash) window.scrollTo(0, 0);
       return true;
