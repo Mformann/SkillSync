@@ -78,6 +78,20 @@ def test_pending_failed_and_processing_do_not_become_zero_or_completed(environme
     assert client.get(f"/resume/analysis/{other}").json()["status"] == "pending"
 
 
+def test_dashboard_history_matches_paginated_history(environment):
+    client, factory, aid, *_ = environment
+    for _ in range(4):
+        duplicate_analysis(factory, aid)
+    assert client.get("/dashboard/summary").json()["historyCursor"] is None
+    duplicate_analysis(factory, aid)
+    summary = client.get("/dashboard/summary").json()
+    page = client.get("/resume/all", params={"limit": 5})
+    assert summary["recentHistory"] == page.json()
+    assert summary["historyCursor"] == int(page.headers["X-Next-Cursor"])
+    remaining = client.get("/resume/all", params={"before_id": summary["historyCursor"]})
+    assert [row["id"] for row in remaining.json()] == [aid]
+
+
 def test_stale_and_legacy_sample_data_are_hidden_without_rewriting_history(environment, provider):
     client, factory, aid, wid, *_ = environment
     client.post(endpoint(aid)).raise_for_status()

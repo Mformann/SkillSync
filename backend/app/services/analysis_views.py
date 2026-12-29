@@ -66,16 +66,18 @@ def ranked_items(view):
                                     STATUS_SCORES[pair[1].status], pair[0].name.casefold()))
 
 
-def history_item(analysis):
-    view = current_view(analysis)
+def history_item(analysis, view=None):
+    if view is None:
+        view = current_view(analysis)
     return {"id": analysis.id, "filename": analysis.resume_filename,
             "created_at": analysis.created_at.isoformat() if analysis.created_at else None,
             "score": view.scores["overall"] if view.scores is not None else None,
             "completed": view.result is not None, **view.metadata(analysis)}
 
 
-def gap_report(analysis):
-    view = current_view(analysis)
+def gap_report(analysis, view=None):
+    if view is None:
+        view = current_view(analysis)
     items = ranked_items(view)
     gaps = [(req, match) for req, match in items if match.status != "strong_match"]
     supported = [(req, match) for req, match in items if match.evidence_quotes and match.status in
@@ -140,11 +142,12 @@ def dashboard_summary(analyses):
     latest = next(iterator, None)
     view = current_view(latest)
     total = completed = score_sum = 0
-    points, activity = [], []
+    points, activity, history = [], [], []
     for analysis in chain([latest] if latest else [], iterator):
         total += 1
         item = view if analysis is latest else current_view(analysis)
         if len(activity) < 5:
+            history.append(history_item(analysis, item))
             activity.append({"action": "Resume comparison", "date": analysis.created_at.isoformat(), "status": item.status})
         if item.scores is not None:
             completed += 1
@@ -152,8 +155,8 @@ def dashboard_summary(analyses):
             if len(points) < 50:
                 points.append({"analysis_id": analysis.id, "date": (analysis.analyzed_at or analysis.created_at).isoformat(), "score": item.scores["overall"]})
     latest_score = view.scores["overall"] if view.scores is not None else None
-    gaps = gap_report(latest)["gapAnalysis"] if latest else []
-    plan = latest.learning_plan if latest else None
+    gaps = gap_report(latest, view)["gapAnalysis"] if latest else []
+    plan = latest.learning_plan if gaps else None
     tasks = {task.skill.casefold(): task for task in plan.tasks} if (
         plan and not derived_is_stale(latest, plan.source_input_hash)) else {}
     goals = []
@@ -170,4 +173,6 @@ def dashboard_summary(analyses):
                   {"label": "Analysis Done", "value": completed}],
         "progressData": list(reversed(points)),
         "recentActivity": activity,
+        "recentHistory": history,
+        "historyCursor": history[-1]["id"] if total > len(history) else None,
         "weeklyGoals": goals, "achievements": []}

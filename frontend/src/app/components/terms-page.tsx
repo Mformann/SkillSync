@@ -17,7 +17,7 @@ const sections: LegalSection[] = [
     title: "Eligibility and accounts",
     content: (
       <>
-        <p>You must be legally able to enter into this agreement and meet the minimum age required where you live. If you use SkillSync for an organization, you confirm that you are authorized to accept these terms for that organization.</p>
+        <p>You must be at least 18 years old and legally able to enter this agreement. Confirm your eligibility and acceptance before using beta career tools. If you use SkillSync for an organization, you confirm that you are authorized to accept these terms for that organization.</p>
         <p>Provide accurate account information, keep your sign-in credentials confidential, and promptly report suspected unauthorized access. You are responsible for activity carried out through your account unless applicable law provides otherwise.</p>
       </>
     ),
@@ -54,7 +54,7 @@ const sections: LegalSection[] = [
     title: "Your content and permissions",
     content: (
       <>
-        <p>You retain ownership of the resumes, job descriptions, notes, evidence, links, answers, and other content you provide. You give the service operator a limited permission to host, process, reproduce, and transform that content only as needed to operate, secure, and support SkillSync.</p>
+        <p>You retain your rights in your own content. Employers and other rights holders retain their rights in listings and material you reference. Save LinkedIn listings as source links with your own notes. Automatic previews are limited to supported Greenhouse and Lever listings. You give the service operator a limited permission to host, process, reproduce, and transform that content only as needed to operate, secure, and support SkillSync.</p>
         <p>You confirm that your content is accurate to the best of your knowledge and that you have the rights needed to provide it. Do not upload confidential information belonging to an employer, client, or other person without authorization.</p>
       </>
     ),
@@ -85,7 +85,7 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>SkillSync uses Supabase for authentication and its application database, Render for the backend, Vercel for the web interface, and Groq for AI processing when enabled with your consent. Learning resources, job links, and portfolio links may lead to third-party websites.</p>
-        <p>Those services operate under their own terms and privacy practices. SkillSync does not control third-party content, availability, security, or hiring decisions.</p>
+        <p>Google Fonts delivers typefaces to your browser. Third-party services operate under their own terms and privacy practices. SkillSync does not control third-party content, availability, security, or hiring decisions.</p>
       </>
     ),
   },
@@ -95,7 +95,7 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>The <Link to="/privacy-policy">privacy policy</Link> explains how the current application processes information. Signed-in users can also open <Link to="/privacy">Privacy and data controls</Link> to export stored application data or request its deletion.</p>
-        <p>Deleting SkillSync application data does not automatically delete the separate Supabase identity account.</p>
+        <p>Delete app data clears workspace records. To close the identity account as well, use Close account in data controls or email mann@akyrastudios.com. Support verifies ownership and confirms completion.</p>
       </>
     ),
   },
@@ -144,8 +144,8 @@ const sections: LegalSection[] = [
     title: "Changes, disputes, and contact",
     content: (
       <>
-        <p>These terms may be updated when the service or legal requirements change. Material changes should be announced in the service, and continued use after the effective date means you accept the revised terms where permitted by law.</p>
-        <p>If a concern or dispute arises, contact Akyra Studios at <a href="mailto:mann@akyrastudios.com">mann@akyrastudios.com</a> so we can work to resolve it. The mandatory laws and consumer protections that apply to you and the operator continue to apply.</p>
+        <p>These terms may be updated when the service or legal requirements change. We will announce material changes in the service and request fresh consent when a new use of personal information requires it.</p>
+        <p>If a concern or dispute arises, contact Akyra Studios, Gota, Ahmedabad-382481, at <a href="mailto:mann@akyrastudios.com">mann@akyrastudios.com</a> so we can work to resolve it. The mandatory laws and consumer protections that apply to you and the operator continue to apply.</p>
       </>
     ),
   },
@@ -158,7 +158,7 @@ export function TermsPage() {
       eyebrow="Clear rules, fair use"
       title="Terms & conditions"
       summary="The rules for using SkillSync and the important limits you should understand before relying on career or AI-generated guidance."
-      effectiveDate="October 23, 2026"
+      effectiveDate="December 22, 2026"
       sections={sections}
     />
   );

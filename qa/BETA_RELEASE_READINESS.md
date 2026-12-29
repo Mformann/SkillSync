@@ -1,5 +1,25 @@
 # Beta release candidate: remediation complete locally
 
+## Backend candidate, 12 December 2026
+
+The backend is ready for deployment to a controlled beta environment. Resume
+Studio validates complete edits, offers recovery for older incomplete drafts
+and retains the local-analysis warning on save. Application analytics retain
+the furthest stage reached per job. The PDF parser is pinned to 6.21.4.
+
+| Local check | Result |
+| --- | --- |
+| Clean Windows Python 3.12 installation | All 39 active package versions matched the hash-locked requirements. `pip check` passed and `pip-audit` reported no known vulnerabilities. |
+| Full backend suite, SQLite and disposable PostgreSQL 17 | 320 passed. One PostgreSQL role test skipped on SQLite as intended and passed on PostgreSQL. Two test-client deprecation warnings. |
+| Fresh PostgreSQL migration | Alembic advanced to `20261021_09` and found no schema drift. The permissions check passed for all 23 protected tables, including 22 application tables. |
+| In-process API startup with production settings and local PostgreSQL | Health and readiness returned 200, anonymous workspaces returned 401 and OpenAPI returned 404. |
+
+The deployed Linux image, hosted authentication, real provider calls and
+two-account acceptance still require verification on the chosen beta host.
+Use the [deployment checklist](FIRST_BETA_DEPLOYMENT.md) before invitations.
+
+## October release record
+
 Prepared 22 October 2026. The user selected **prepare for first deployment**.
 Phases 1–6 are implemented and locally verified. The candidate is ready to review
 and deploy to a controlled beta environment. It has not been deployed, and hosted

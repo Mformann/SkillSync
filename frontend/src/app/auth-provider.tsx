@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { api } from "../lib/api";
 import { supabase } from "../lib/supabase";
 
 type AuthState = {
@@ -28,6 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     let authVersion = 0;
+    // A free Render instance may sleep between visits. Start waking it while
+    // the user is still on the public/auth screen so the first workspace read
+    // is less likely to become a 30-second timeout after sign-in.
+    void api.get("/health", { timeout: 8_000 }).catch(() => undefined);
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {

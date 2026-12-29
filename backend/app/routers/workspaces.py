@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, require_adult_beta
 from ..database import get_session
 from ..services.analysis_runs import lock_account
 from ..workspace_validation import WorkspaceCreate, WorkspaceUpdate
@@ -91,7 +91,7 @@ def list_workspaces(
     limit: int = Query(default=PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     before_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     return workspace_summaries(db, current_user.id, response, limit, before_id, include_archived)
 
@@ -100,7 +100,7 @@ def list_workspaces(
 def create_workspace(
     payload: WorkspaceCreate,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     workspace = models.TargetJob(user_id=current_user.id, **payload.model_dump())
     db.add(workspace)
@@ -113,7 +113,7 @@ def create_workspace(
 def get_workspace(
     workspace_id: int,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     return serialize_workspace(get_owned_workspace(workspace_id, current_user, db), db)
 
@@ -123,7 +123,7 @@ def update_workspace(
     workspace_id: int,
     payload: WorkspaceUpdate,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     lock_account(db, current_user.id)
     workspace = get_owned_workspace(workspace_id, current_user, db)
@@ -138,7 +138,7 @@ def update_workspace(
 def delete_workspace(
     workspace_id: int,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     workspace = get_owned_workspace(workspace_id, current_user, db)
     from .growth import delete_workspace_growth_data

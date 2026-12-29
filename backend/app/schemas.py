@@ -12,6 +12,8 @@ class ProjectionMetadata(BaseModel):
 
 
 class DashboardSummary(ProjectionMetadata):
+    recentHistory: List[Dict[str, Any]]
+    historyCursor: int | None
     stats: List[Dict[str, Any]]
     progressData: List[Dict[str, Any]]
     recentActivity: List[Dict[str, Any]]

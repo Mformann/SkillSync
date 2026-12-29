@@ -7,7 +7,7 @@ from typing import Any
 from starlette.concurrency import run_in_threadpool
 
 from .. import models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, require_adult_beta
 from ..database import get_session
 from ..schemas import (
     ResumeUploadResponse, 
@@ -55,7 +55,7 @@ async def upload_resume(
     company: str | None = Form(default=None),
     ai_consent: bool | None = Form(default=None),
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     filename = Path(file.filename or "resume").name
     file_extension = Path(filename).suffix.lower()
@@ -66,7 +66,10 @@ async def upload_resume(
             detail="Invalid file type. Only PDF and DOCX are allowed."
         )
 
-    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    try:
+        content = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
 
     if not content:
         raise HTTPException(
@@ -159,7 +162,7 @@ def get_all_resumes(
     limit: int = Query(default=PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     before_id: int | None = Query(default=None, gt=0),
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     """Fetches all resumes uploaded by the logged-in user for the Dashboard."""
     query = (
@@ -180,7 +183,7 @@ async def run_explainable_analysis(
     analysis_id: int,
     force: bool = False,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     return await execute(db, analysis_id, current_user.id, force)
 
@@ -188,7 +191,7 @@ async def run_explainable_analysis(
 @router.get("/analysis/latest/explainable")
 def get_latest_explainable_analysis(
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     analysis = (
         db.query(models.Analysis)
@@ -205,14 +208,14 @@ def get_latest_explainable_analysis(
 def get_explainable_analysis(
     analysis_id: int,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     return read_analysis(db, analysis_id, current_user.id)
 
 @router.get("/analysis/latest", response_model=AnalysisResponse)
 def get_latest_analysis(
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = (
         db.query(models.Analysis)
@@ -227,7 +230,7 @@ def get_latest_analysis(
 @router.get("/gap-report/latest", response_model=GapReportResponse)
 def get_latest_gap_report(
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = (
         db.query(models.Analysis)
@@ -242,7 +245,7 @@ def get_latest_gap_report(
 @router.get("/roadmap/latest", response_model=RoadmapResponse)
 def get_latest_roadmap(
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = (
         db.query(models.Analysis)
@@ -262,7 +265,7 @@ def get_latest_roadmap(
 def get_analysis(
     analysis_id: int,
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = _get_user_analysis(analysis_id, current_user, db)
     return AnalysisResponse(**analysis_report(analysis))
@@ -271,7 +274,7 @@ def get_analysis(
 def get_gap_report(
     analysis_id: int,
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = _get_user_analysis(analysis_id, current_user, db)
     return GapReportResponse(**gap_report(analysis))
@@ -280,7 +283,7 @@ def get_gap_report(
 def get_roadmap(
     analysis_id: int,
     db: Session = Depends(get_session),
-    current_user: Any = Depends(get_current_user),
+    current_user: Any = Depends(require_adult_beta),
 ):
     analysis = _get_user_analysis(analysis_id, current_user, db)
     return RoadmapResponse(**roadmap_report(analysis))

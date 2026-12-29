@@ -106,6 +106,17 @@ it("captures a supported job only after the user reviews and saves it", async ()
   expect(mocks.post).toHaveBeenLastCalledWith("/growth/jobs/save", imported); expect(onSaved).toHaveBeenCalledOnce();
 });
 
+it("keeps the source link for manual review without fetching LinkedIn", async () => {
+  const url = "https://www.linkedin.com/jobs/view/4501340614/";
+  const onSaved = vi.fn();
+  page(<GrowthJobsPanel onSaved={onSaved} />);
+  fireEvent.change(screen.getByLabelText("Job listing URL"), { target: { value: url } });
+  await userEvent.click(screen.getByRole("button", { name: "Preview job" }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Source URL")).value).toBe(url);
+  expect(mocks.post).not.toHaveBeenCalled();
+  expect(onSaved).not.toHaveBeenCalled();
+});
+
 it("states explicitly when live feeds are not configured", async () => {
   page(<GrowthJobsPanel onSaved={vi.fn()} />);
   expect(await screen.findByText(/Live feeds are not configured yet/)).toBeTruthy();

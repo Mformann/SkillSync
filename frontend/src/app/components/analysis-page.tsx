@@ -1,21 +1,5 @@
 import axios from "axios";
-import {
-  AlertCircle,
-  ArrowLeft,
-  ArrowRight,
-  BriefcaseBusiness,
-  CheckCircle2,
-  FileSearch,
-  FileText,
-  Info,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  TriangleAlert,
-} from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -84,29 +68,17 @@ type ExplainableResponse = {
 };
 
 const statusMeta: Record<MatchStatus, { label: string; classes: string }> = {
-  strong_match: { label: "Strong match", classes: "bg-green-500/10 text-green-700 dark:text-green-300" },
-  partial_match: { label: "Partial match", classes: "bg-blue-500/10 text-blue-700 dark:text-blue-300" },
-  transferable: { label: "Transferable", classes: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300" },
-  poorly_demonstrated: { label: "Needs clearer evidence", classes: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  missing_evidence: { label: "Missing evidence", classes: "bg-orange-500/10 text-orange-700 dark:text-orange-300" },
-  missing_skill: { label: "Missing skill", classes: "bg-destructive/10 text-destructive" },
+  strong_match: { label: "Strong match", classes: "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" },
+  partial_match: { label: "Partial match", classes: "bg-muted text-foreground" },
+  transferable: { label: "Transferable", classes: "bg-muted text-foreground" },
+  poorly_demonstrated: { label: "Needs clearer evidence", classes: "bg-amber-500/10 text-amber-800 dark:text-amber-300" },
+  missing_evidence: { label: "Gap", classes: "bg-amber-500/10 text-amber-800 dark:text-amber-300" },
+  missing_skill: { label: "Gap", classes: "bg-destructive/10 text-destructive" },
 };
-
-function ScoreCard({ label, value, helper }: { label: string; value: number; helper: string }) {
-  const tone = value >= 75 ? "text-green-600 dark:text-green-400" : value >= 50 ? "text-amber-600 dark:text-amber-400" : "text-destructive";
-  return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className={`mt-2 text-3xl font-semibold tabular-nums ${tone}`}>{value}%</p>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{helper}</p>
-    </div>
-  );
-}
 
 export function AnalysisPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const reduceMotion = useReducedMotion();
   const [data, setData] = useState<ExplainableResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
@@ -123,8 +95,6 @@ export function AnalysisPage() {
     const abort = () => polling.abort();
     signal.addEventListener("abort", abort, { once: true });
     const timer = window.setTimeout(abort, 45_000);
-    // The race also bounds a request waiting on session refresh before Axios
-    // starts its own network timeout. Aborting still cancels the eventual GET.
     const stopped = new Promise<never>((_, reject) => {
       polling.signal.addEventListener("abort", () => reject(new Error("Status polling stopped.")), { once: true });
     });
@@ -136,44 +106,62 @@ export function AnalysisPage() {
         setCurrentAnalysisId(response.analysis_id);
         if (response.status !== "processing") return;
         await new Promise<void>((resolve, reject) => {
-          const stop = () => { window.clearTimeout(pause); reject(new DOMException("Aborted", "AbortError")); };
-          const pause = window.setTimeout(() => { polling.signal.removeEventListener("abort", stop); resolve(); }, delay);
+          const stop = () => {
+            window.clearTimeout(pause);
+            reject(new DOMException("Aborted", "AbortError"));
+          };
+          const pause = window.setTimeout(() => {
+            polling.signal.removeEventListener("abort", stop);
+            resolve();
+          }, delay);
           polling.signal.addEventListener("abort", stop, { once: true });
         });
         if (polling.signal.aborted) return;
-        response = (await api.get<ExplainableResponse>(`/resume/analysis/${response.analysis_id}/explainable`, { signal: polling.signal })).data;
+        response = (
+          await api.get<ExplainableResponse>(`/resume/analysis/${response.analysis_id}/explainable`, {
+            signal: polling.signal,
+          })
+        ).data;
         delay = Math.min(3000, delay * 1.5);
       }
     };
-    try { await Promise.race([poll(), stopped]); }
-    finally {
+    try {
+      await Promise.race([poll(), stopped]);
+    } finally {
       window.clearTimeout(timer);
       signal.removeEventListener("abort", abort);
       polling.abort();
     }
   }, []);
 
-  const runAnalysis = useCallback(async (aid: number, force = false) => {
-    controller.current?.abort();
-    const request = new AbortController();
-    controller.current = request;
-    setRunning(true);
-    setError("");
-    try {
-      const response = await api.post<ExplainableResponse>(
-        `/resume/analysis/${aid}/run`,
-        null,
-        { params: { force }, signal: request.signal },
-      );
-      if (!request.signal.aborted) await acceptResponse(response.data, request.signal);
-    } catch (requestError) {
-      if (request.signal.aborted) return;
-      const detail = axios.isAxiosError(requestError) ? requestError.response?.data?.detail : null;
-      setError(typeof detail === "string" ? detail : "The analysis could not be completed. Reload to check its status before retrying.");
-    } finally {
-      if (!request.signal.aborted) setRunning(false);
-    }
-  }, [acceptResponse]);
+  const runAnalysis = useCallback(
+    async (aid: number, force = false) => {
+      controller.current?.abort();
+      const request = new AbortController();
+      controller.current = request;
+      setRunning(true);
+      setError("");
+      try {
+        const response = await api.post<ExplainableResponse>(
+          `/resume/analysis/${aid}/run`,
+          null,
+          { params: { force }, signal: request.signal },
+        );
+        if (!request.signal.aborted) await acceptResponse(response.data, request.signal);
+      } catch (requestError) {
+        if (request.signal.aborted) return;
+        const detail = axios.isAxiosError(requestError) ? requestError.response?.data?.detail : null;
+        setError(
+          typeof detail === "string"
+            ? detail
+            : "The analysis could not be completed. Reload to check its status before retrying.",
+        );
+      } finally {
+        if (!request.signal.aborted) setRunning(false);
+      }
+    },
+    [acceptResponse],
+  );
 
   useEffect(() => {
     const request = new AbortController();
@@ -186,13 +174,12 @@ export function AnalysisPage() {
     setData(null);
     setError("");
     setRunning(false);
-    void api.get<ExplainableResponse>(endpoint, { signal: request.signal })
+    void api
+      .get<ExplainableResponse>(endpoint, { signal: request.signal })
       .then(async (response) => {
         if (request.signal.aborted) return;
         setData(response.data);
         setCurrentAnalysisId(response.data.analysis_id);
-        // A never-started analysis starts once. Active runs are polled with
-        // GET; stale/failed runs require a deliberate user action.
         if (response.data.status === "pending") {
           setLoading(false);
           await runAnalysis(response.data.analysis_id);
@@ -209,8 +196,13 @@ export function AnalysisPage() {
           setError(typeof detail === "string" ? detail : "This analysis could not be loaded. Reload to check its status.");
         }
       })
-      .finally(() => { if (!request.signal.aborted) setLoading(false); });
-    return () => { request.abort(); controller.current?.abort(); };
+      .finally(() => {
+        if (!request.signal.aborted) setLoading(false);
+      });
+    return () => {
+      request.abort();
+      controller.current?.abort();
+    };
   }, [targetId, runAnalysis, acceptResponse]);
 
   const matches = useMemo(() => {
@@ -225,16 +217,35 @@ export function AnalysisPage() {
       });
   }, [data, filter]);
 
+  const counts = useMemo(() => {
+    if (!data?.result) return { reqMatched: 0, reqTotal: 0, prefMatched: 0, prefTotal: 0 };
+    const requirements = new Map(data.result.requirements.map((item) => [item.name.toLowerCase(), item]));
+    let reqMatched = 0;
+    let reqTotal = 0;
+    let prefMatched = 0;
+    let prefTotal = 0;
+    for (const m of data.result.matches) {
+      const req = requirements.get(m.requirement_name.toLowerCase());
+      const isStrong = m.status === "strong_match" || m.status === "partial_match";
+      if (req?.priority === "preferred") {
+        prefTotal += 1;
+        if (isStrong) prefMatched += 1;
+      } else {
+        reqTotal += 1;
+        if (isStrong) reqMatched += 1;
+      }
+    }
+    return { reqMatched, reqTotal, prefMatched, prefTotal };
+  }, [data]);
+
   if (loading || (running && !data?.result)) {
     return (
       <main className="flex min-h-[75vh] items-center justify-center px-4" role="status">
         <div className="max-w-md text-center">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-primary/10">
-            <Loader2 className="size-7 animate-spin text-primary" />
-          </div>
-          <h1 className="mt-5 text-2xl">Comparing evidence to requirements</h1>
-          <p className="mt-2 text-muted-foreground">
-            We are extracting job requirements and checking what your resume actually demonstrates.
+          <Loader2 className="mx-auto size-7 animate-spin text-foreground" />
+          <h1 className="mt-4 text-xl font-semibold">Comparing evidence to requirements</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Extracting job requirements and checking what your resume demonstrates.
           </p>
         </div>
       </main>
@@ -244,19 +255,35 @@ export function AnalysisPage() {
   if (error || !data?.result || !data.scores) {
     return (
       <main className="flex min-h-[65vh] items-center justify-center px-4">
-        <div className="max-w-lg text-center">
-          <AlertCircle className="mx-auto size-12 text-destructive" />
-          <h1 className="mt-4 text-2xl">Analysis unavailable</h1>
-          <p className="mt-2 text-muted-foreground">{error || data?.notice || (data?.stale ? "Your job, resume, or processing preferences changed. Run the current analysis to refresh this result." : "No explainable result is available yet. Retry explicitly to start a new run.")}</p>
+        <div className="max-w-md text-center">
+          <AlertCircle className="mx-auto size-10 text-destructive" />
+          <h1 className="mt-4 text-xl font-semibold">Analysis unavailable</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {error ||
+              data?.notice ||
+              (data?.stale
+                ? "Your job, resume, or processing preferences changed. Run the current analysis to refresh this result."
+                : "No explainable result is available yet. Retry explicitly to start a new run.")}
+          </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link to="/upload" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-              Upload Resume & Job
+            <Link
+              to="/upload"
+              className="button-press inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Upload Resume &amp; Job
             </Link>
-            <Link to="/workspaces" className="inline-flex min-h-11 items-center rounded-lg border border-border px-5 text-sm hover:bg-accent">
+            <Link
+              to="/workspaces"
+              className="button-press inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-5 text-sm font-medium hover:bg-accent"
+            >
               Target jobs
             </Link>
             {currentAnalysisId && (
-              <button onClick={() => runAnalysis(currentAnalysisId, true)} disabled={running} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-5 text-sm hover:bg-accent">
+              <button
+                onClick={() => runAnalysis(currentAnalysisId, true)}
+                disabled={running}
+                className="button-press inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-5 text-sm font-medium hover:bg-accent"
+              >
                 <RefreshCw className="size-4" /> {data?.stale ? "Run current analysis" : "Retry Analysis"}
               </button>
             )}
@@ -268,195 +295,252 @@ export function AnalysisPage() {
 
   const { result, scores } = data;
   const isFallback = data.provider !== "groq";
+  const analysisId = currentAnalysisId || data.analysis_id;
+  const headingTitle = data.context.job_title
+    ? data.context.company
+      ? `${data.context.job_title} at ${data.context.company}`
+      : data.context.job_title
+    : "Job match analysis";
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
-      >
-        <header className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-          <div>
-            <button onClick={() => navigate(-1)} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" /> Back
-            </button>
-            <p className="flex items-center gap-2 text-sm font-medium text-primary">
-              <BriefcaseBusiness className="size-4" />
-              {data.context.company || "Target opportunity"}
-            </p>
-            <h1 className="mt-2 text-3xl tracking-tight sm:text-4xl">{data.context.job_title || "Job match analysis"}</h1>
-            <p className="mt-2 text-muted-foreground">Compared with {data.context.resume_filename || "your resume"}</p>
-          </div>
-          <button
-            onClick={() => currentAnalysisId && runAnalysis(currentAnalysisId, true)}
-            disabled={running}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 text-sm hover:bg-accent disabled:opacity-60"
-          >
-            {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-            Re-run analysis
-          </button>
-        </header>
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <header className="mb-6">
+        <button
+          onClick={() => navigate(-1)}
+          className="mb-3 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" /> Back
+        </button>
 
-        {data.status === "failed" && <p role="alert" className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">The latest run was interrupted. This is your previous result for the current inputs. Choose Re-run analysis to try again.</p>}
-        <section className={`mb-6 flex items-start gap-3 rounded-xl border p-4 ${isFallback ? "border-amber-500/30 bg-amber-500/10" : "border-green-500/30 bg-green-500/10"}`}>
-          {isFallback ? <TriangleAlert className="mt-0.5 size-5 shrink-0 text-amber-600" /> : <Sparkles className="mt-0.5 size-5 shrink-0 text-green-600" />}
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
-            <p className="font-medium">{isFallback ? "Limited comparison mode" : "AI-assisted evidence analysis"}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {isFallback
-                ? "This result uses a local keyword comparison. Review your AI processing preference in Target jobs and retry when your allowance and the provider are available."
-                : `Analyzed with ${data.model}. Scores are calculated by SkillSync, not generated by the model.`}
+            <h1 className="text-3xl font-semibold tracking-[-0.03em] text-foreground">{headingTitle}</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {data.context.resume_filename || "Your resume"} ·{" "}
+              {isFallback ? "Local keyword comparison" : `Analyzed with ${data.model}`}
             </p>
-            {isFallback && data.fallback_reason && (
-              <p className="mt-2 text-xs text-muted-foreground">Reason: {data.fallback_reason}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {Boolean(analysisId) && (
+              <Link
+                to={`/resume-studio/${analysisId}`}
+                className="button-press inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Open Resume Studio
+              </Link>
+            )}
+            {Boolean(analysisId) && (
+              <Link
+                to={`/gap-report/${analysisId}`}
+                className="button-press inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                Gap report
+              </Link>
+            )}
+            <button
+              onClick={() => currentAnalysisId && runAnalysis(currentAnalysisId, true)}
+              disabled={running}
+              className="button-press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              {running ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              Re-run analysis
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {data.status === "failed" && (
+        <p role="alert" className="mb-6 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+          The latest run was interrupted. This is your previous result for the current inputs. Choose Re-run analysis to try again.
+        </p>
+      )}
+
+      {isFallback && (
+        <section className="mb-6 rounded-2xl bg-muted p-4 text-sm">
+          <p className="font-medium text-foreground">Limited comparison mode</p>
+          <p className="mt-1 text-muted-foreground">
+            This result uses a local keyword comparison. Review your AI processing preference in Target jobs if you want external AI evaluation.
+          </p>
+          {data.fallback_reason && <p className="mt-1.5 text-xs text-muted-foreground">Reason: {data.fallback_reason}</p>}
+        </section>
+      )}
+
+      {/* Compact Metric Strip */}
+      <section className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Match scores">
+        <div className="rounded-2xl bg-muted p-5">
+          <p className="text-xs font-medium text-muted-foreground">Overall</p>
+          <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums text-foreground">{scores.overall}%</p>
+        </div>
+        <div className="rounded-2xl bg-muted p-5">
+          <p className="text-xs font-medium text-muted-foreground">Required</p>
+          <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+            {counts.reqTotal > 0 ? `${counts.reqMatched} of ${counts.reqTotal}` : `${scores.required}%`}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-muted p-5">
+          <p className="text-xs font-medium text-muted-foreground">Preferred</p>
+          <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+            {counts.prefTotal > 0 ? `${counts.prefMatched} of ${counts.prefTotal}` : `${scores.preferred}%`}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-muted p-5">
+          <p className="text-xs font-medium text-muted-foreground">Evidence confidence</p>
+          <p className="mt-1.5 text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+            {scores.evidence_confidence}%
+          </p>
+        </div>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+        {/* Primary: Requirements & evidence */}
+        <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">Requirements &amp; evidence</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Review the source text for each requirement.</p>
+            </div>
+            <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Filter requirements">
+              {(["all", "required", "gaps"] as const).map((value) => (
+                <button
+                  key={value}
+                  onClick={() => setFilter(value)}
+                  aria-pressed={filter === value}
+                  className={`min-h-9 rounded-md px-3 text-xs font-medium capitalize transition-colors ${
+                    filter === value ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {value}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-5 divide-y divide-border">
+            {matches.map(({ match, requirement }) => (
+              <article key={match.requirement_name} className="py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-foreground">{match.requirement_name}</h3>
+                    <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${statusMeta[match.status].classes}`}>
+                      {statusMeta[match.status].label}
+                    </span>
+                    {requirement && (
+                      <span className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground capitalize">
+                        {requirement.priority}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {Math.round(match.confidence * 100)}% confidence
+                  </span>
+                </div>
+
+                {match.evidence_quotes.length > 0 ? (
+                  <div className="mt-2 space-y-1">
+                    {match.evidence_quotes.map((quote) => (
+                      <blockquote key={quote} className="text-sm text-muted-foreground">
+                        “{quote}”
+                      </blockquote>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No supporting passage found. Add genuine experience when available.
+                  </p>
+                )}
+
+                <p className="mt-2 text-xs text-muted-foreground">{match.explanation}</p>
+                {match.recommended_action && (
+                  <p className="mt-1.5 text-xs text-foreground">
+                    <span className="font-medium">Next:</span> {match.recommended_action}
+                  </p>
+                )}
+              </article>
+            ))}
+
+            {matches.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted-foreground">No requirements match this filter.</p>
             )}
           </div>
-        </section>
 
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Match scores">
-          <ScoreCard label="Overall match" value={scores.overall} helper="Weighted required and preferred requirements." />
-          <ScoreCard label="Required match" value={scores.required} helper="Higher weight is assigned to mandatory requirements." />
-          <ScoreCard label="Preferred match" value={scores.preferred} helper="Additional qualifications that strengthen the application." />
-          <ScoreCard label="Evidence confidence" value={scores.evidence_confidence} helper="Average confidence in the evidence classifications." />
-        </section>
-
-        <section className="mt-6 rounded-2xl border border-border bg-card p-6">
-          <div className="flex items-start gap-3">
-            <Target className="mt-1 size-5 shrink-0 text-primary" />
-            <div>
-              <h2 className="text-xl">Candidate positioning</h2>
-              <p className="mt-2 leading-relaxed text-muted-foreground">{result.candidate_positioning}</p>
-              <p className="mt-3 text-sm leading-relaxed">{result.summary}</p>
+          {Boolean(analysisId) && (
+            <div className="mt-6 flex flex-wrap gap-3 border-t border-border pt-5">
+              <Link
+                to={`/roadmap/${analysisId}`}
+                className="button-press inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              >
+                Open learning plan
+              </Link>
             </div>
-          </div>
+          )}
         </section>
 
-        <div className="mt-8 grid gap-8 xl:grid-cols-[1fr_340px]">
-          <section>
-            <div className="mb-4 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        {/* Secondary Sidebar Cards */}
+        <aside className="space-y-6">
+          <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+            <h2 className="text-base font-semibold text-foreground">Match by requirement</h2>
+            <div className="mt-4 space-y-4">
               <div>
-                <h2 className="text-2xl">Requirement evidence</h2>
-                <p className="mt-1 text-sm text-muted-foreground">Every classification is tied to resume evidence.</p>
+                <div className="mb-1.5 flex items-center justify-between text-sm">
+                  <span className="text-foreground">Required</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    {counts.reqTotal > 0 ? `${counts.reqMatched} of ${counts.reqTotal}` : `${scores.required}%`}
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${scores.required}%` }} />
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2 rounded-lg border border-border bg-card p-1" role="group" aria-label="Filter requirements">
-                {(["all", "required", "gaps"] as const).map((value) => (
-                  <button
-                    key={value}
-                    onClick={() => setFilter(value)}
-                    aria-pressed={filter === value}
-                    className={`min-h-11 min-w-11 rounded-md px-3 text-sm capitalize ${filter === value ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                  >
-                    {value}
-                  </button>
-                ))}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between text-sm">
+                  <span className="text-foreground">Preferred</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    {counts.prefTotal > 0 ? `${counts.prefMatched} of ${counts.prefTotal}` : `${scores.preferred}%`}
+                  </span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${scores.preferred}%` }} />
+                </div>
               </div>
             </div>
+          </section>
 
-            <div className="space-y-4">
-              {matches.map(({ match, requirement }) => (
-                <article key={match.requirement_name} className="rounded-xl border border-border bg-card p-5 sm:p-6">
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-lg">{match.requirement_name}</h3>
-                        <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusMeta[match.status].classes}`}>
-                          {statusMeta[match.status].label}
-                        </span>
-                        {requirement && (
-                          <span className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground">
-                            {requirement.priority}
-                          </span>
-                        )}
-                      </div>
-                      {requirement && <p className="mt-2 text-sm text-muted-foreground">{requirement.rationale}</p>}
-                    </div>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {Math.round(match.confidence * 100)}% confidence
+          <section className="rounded-2xl bg-muted p-5 sm:p-6">
+            <h2 className="text-base font-semibold text-foreground">Candidate positioning</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{result.candidate_positioning}</p>
+            <p className="mt-2 text-sm leading-relaxed text-foreground">{result.summary}</p>
+          </section>
+
+          <section className="rounded-2xl bg-muted p-5 sm:p-6">
+            <h2 className="text-base font-semibold text-foreground">Resume risks</h2>
+            <div className="mt-3 space-y-3">
+              {result.resume_risks.map((risk) => (
+                <div key={risk.title} className="border-b border-border pb-3 last:border-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium text-foreground">{risk.title}</h3>
+                    <span className="rounded bg-card px-2 py-0.5 text-xs capitalize text-muted-foreground">
+                      {risk.severity}
                     </span>
                   </div>
-
-                  <p className="mt-4 text-sm leading-relaxed">{match.explanation}</p>
-                  {match.evidence_quotes.length > 0 ? (
-                    <div className="mt-4 rounded-lg border-l-4 border-primary bg-primary/5 p-4">
-                      <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-primary">
-                        <FileSearch className="size-4" /> Resume evidence
-                      </p>
-                      {match.evidence_quotes.map((quote) => (
-                        <blockquote key={quote} className="text-sm italic text-muted-foreground">“{quote}”</blockquote>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="mt-4 flex items-center gap-2 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-                      <Info className="size-4 shrink-0" /> No supporting resume excerpt was found.
-                    </div>
-                  )}
-                  <div className="mt-4 flex items-start gap-2 text-sm">
-                    <ArrowRight className="mt-0.5 size-4 shrink-0 text-primary" />
-                    <span><strong>Next action:</strong> {match.recommended_action}</span>
-                  </div>
-                </article>
-              ))}
-              {matches.length === 0 && (
-                <div className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">
-                  No requirements match this filter.
+                  <p className="mt-1 text-xs text-muted-foreground">{risk.explanation}</p>
+                  <p className="mt-1 text-xs text-foreground">{risk.recommended_action}</p>
                 </div>
+              ))}
+              {result.resume_risks.length === 0 && (
+                <p className="text-sm text-muted-foreground">No additional resume risks were identified.</p>
               )}
             </div>
           </section>
 
-          <aside className="space-y-6">
-            <section className="rounded-xl border border-border bg-card p-5">
-              <h2 className="flex items-center gap-2 text-lg"><CheckCircle2 className="size-5 text-green-600" /> Relevant strengths</h2>
-              <div className="mt-4 space-y-4">
-                {result.strengths.map((strength) => (
-                  <div key={strength.title}>
-                    <h3 className="text-sm font-medium">{strength.title}</h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{strength.why_relevant}</p>
-                    <p className="mt-2 border-l-2 border-green-500 pl-3 text-xs italic text-muted-foreground">{strength.evidence}</p>
-                  </div>
-                ))}
-                {result.strengths.length === 0 && <p className="text-sm text-muted-foreground">No verified strengths were returned.</p>}
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-border bg-card p-5">
-              <h2 className="flex items-center gap-2 text-lg"><TriangleAlert className="size-5 text-amber-600" /> Resume risks</h2>
-              <div className="mt-4 space-y-4">
-                {result.resume_risks.map((risk) => (
-                  <div key={risk.title} className="rounded-lg bg-muted/60 p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <h3 className="text-sm font-medium">{risk.title}</h3>
-                      <span className="text-xs uppercase text-muted-foreground">{risk.severity}</span>
-                    </div>
-                    <p className="mt-2 text-sm text-muted-foreground">{risk.explanation}</p>
-                    <p className="mt-2 text-sm">{risk.recommended_action}</p>
-                  </div>
-                ))}
-                {result.resume_risks.length === 0 && <p className="text-sm text-muted-foreground">No additional resume risks were identified.</p>}
-              </div>
-            </section>
-
-            <section className="rounded-xl border border-border bg-card p-5 text-sm">
-              <h2 className="flex items-center gap-2 font-medium"><ShieldCheck className="size-5 text-primary" /> How scoring works</h2>
-              <p className="mt-2 leading-relaxed text-muted-foreground">
-                Required items receive 1.5× weight. Strong, partial, transferable, weak-evidence, and missing classifications map to fixed values.
-              </p>
-              <p className="mt-3 text-xs text-muted-foreground">Formula: {scores.formula_version}</p>
-            </section>
-            {Boolean(currentAnalysisId || data?.analysis_id) && (
-              <div className="grid gap-3">
-                <Link to={`/resume-studio/${currentAnalysisId || data.analysis_id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-primary-foreground hover:bg-primary/90">
-                  <FileText className="size-4" /> Tailor verified resume <ArrowRight className="size-4" />
-                </Link>
-                <Link to={`/roadmap/${currentAnalysisId || data.analysis_id}`} className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 hover:bg-accent">
-                  Build learning roadmap <ArrowRight className="size-4" />
-                </Link>
-              </div>
-            )}
-          </aside>
-        </div>
-      </motion.div>
+          <section className="rounded-2xl bg-muted p-5 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">How scoring works</p>
+            <p className="mt-1 leading-relaxed">
+              Required items receive 1.5× weight. Formula: {scores.formula_version}.
+            </p>
+          </section>
+        </aside>
+      </div>
     </main>
   );
 }

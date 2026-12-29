@@ -2,10 +2,11 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, get_current_user, require_adult_beta
 from ..database import get_session
 from ..services.analysis_runs import derived_is_stale, material_fingerprint, require_current_result
 from ..services.application_package_service import build_application_package, package_warnings
@@ -62,7 +63,7 @@ def _package_out(item) -> dict:
 
 
 @router.get("/vault")
-def get_vault(db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def get_vault(db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     profile = db.query(models.CareerProfile).filter(models.CareerProfile.user_id == current_user.id).first()
     if not profile:
         profile = models.CareerProfile(user_id=current_user.id, email=current_user.email, links=[], role_preferences=[])
@@ -73,7 +74,7 @@ def get_vault(db: Session = Depends(get_session), current_user: AuthenticatedUse
 
 
 @router.put("/vault")
-def save_vault(payload: ProfileUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def save_vault(payload: ProfileUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     profile = db.query(models.CareerProfile).filter(models.CareerProfile.user_id == current_user.id).first()
     if not profile:
         profile = models.CareerProfile(user_id=current_user.id)
@@ -86,7 +87,7 @@ def save_vault(payload: ProfileUpdate, db: Session = Depends(get_session), curre
 
 
 @router.post("/vault/achievements", status_code=status.HTTP_201_CREATED)
-def add_achievement(payload: AchievementCreate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def add_achievement(payload: AchievementCreate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     profile = db.query(models.CareerProfile).filter(models.CareerProfile.user_id == current_user.id).first()
     if not profile:
         profile = models.CareerProfile(user_id=current_user.id, links=[], role_preferences=[])
@@ -100,7 +101,7 @@ def add_achievement(payload: AchievementCreate, db: Session = Depends(get_sessio
 
 
 @router.delete("/vault/achievements/{achievement_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_achievement(achievement_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def delete_achievement(achievement_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     item = db.query(models.CareerAchievement).filter(
         models.CareerAchievement.id == achievement_id, models.CareerAchievement.user_id == current_user.id,
     ).first()
@@ -111,7 +112,7 @@ def delete_achievement(achievement_id: int, db: Session = Depends(get_session), 
 
 
 @router.post("/workspaces/{workspace_id}/package")
-def create_package(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def create_package(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     workspace = db.query(models.TargetJob).filter(
         models.TargetJob.id == workspace_id, models.TargetJob.user_id == current_user.id,
     ).first()
@@ -143,7 +144,7 @@ def create_package(workspace_id: int, db: Session = Depends(get_session), curren
 
 
 @router.get("/workspaces/{workspace_id}/package")
-def get_package(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def get_package(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     item = db.query(models.ApplicationPackage).filter(
         models.ApplicationPackage.target_job_id == workspace_id,
         models.ApplicationPackage.user_id == current_user.id,
@@ -154,7 +155,7 @@ def get_package(workspace_id: int, db: Session = Depends(get_session), current_u
 
 
 @router.patch("/packages/{package_id}")
-def update_package(package_id: int, payload: PackageUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def update_package(package_id: int, payload: PackageUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     item = db.query(models.ApplicationPackage).filter(
         models.ApplicationPackage.id == package_id, models.ApplicationPackage.user_id == current_user.id,
     ).first()
@@ -172,17 +173,16 @@ def update_package(package_id: int, payload: PackageUpdate, db: Session = Depend
 
 
 @router.get("/analytics")
-def outcome_analytics(db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
-    events = db.query(models.ApplicationEvent).filter(models.ApplicationEvent.user_id == current_user.id).all()
-    latest = {}
-    for event in sorted(events, key=lambda row: row.occurred_at):
-        latest[event.target_job_id] = event.status
+def outcome_analytics(db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     stages = {"applied": 0, "screening": 0, "interviewing": 0, "offer": 0}
     ranks = {"preparing": 0, "applied": 1, "screening": 2, "interviewing": 3, "offer": 4, "rejected": 1, "withdrawn": 1}
-    for stage in latest.values():
-        for key, threshold in (("applied", 1), ("screening", 2), ("interviewing", 3), ("offer", 4)):
-            if ranks.get(stage, 0) >= threshold:
-                stages[key] += 1
+    event = models.ApplicationEvent
+    reached = db.query(func.max(case(ranks, value=event.status, else_=0)).label("rank")).filter(
+        event.user_id == current_user.id).group_by(event.target_job_id).subquery()
+    for rank, count in db.query(reached.c.rank, func.count()).group_by(reached.c.rank):
+        for stage in stages:
+            if rank >= ranks[stage]:
+                stages[stage] += count
     applied = stages["applied"]
     return {
         "unique_applications": applied, "stages": stages,
@@ -268,7 +268,11 @@ def _application_export(item) -> dict:
 def delete_app_data(payload: DeleteConfirmation, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
     if payload.confirmation != "DELETE MY SKILLSYNC DATA":
         raise HTTPException(status_code=422, detail="Confirmation phrase does not match.")
-    user_id = current_user.id
+    purge_application_data(db, current_user.id)
+    return {"deleted": True, "scope": "SkillSync application data", "identity_account_deleted": False}
+
+
+def purge_application_data(db: Session, user_id: str) -> None:
     from .growth import delete_growth_data
     delete_growth_data(db, user_id)
     plan_ids = [row.id for row in db.query(models.LearningPlan.id).filter(models.LearningPlan.user_id == user_id)]
@@ -283,4 +287,3 @@ def delete_app_data(payload: DeleteConfirmation, db: Session = Depends(get_sessi
     ):
         db.query(model).filter(model.user_id == user_id).delete(synchronize_session=False)
     db.commit()
-    return {"deleted": True, "scope": "SkillSync application data", "identity_account_deleted": False}

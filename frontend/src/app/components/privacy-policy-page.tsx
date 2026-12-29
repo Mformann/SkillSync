@@ -8,7 +8,7 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>This policy explains how the current SkillSync application handles personal information when you create an account, upload a resume, analyze a target role, build career materials, or use career-growth tools.</p>
-        <p>Akyra Studios operates SkillSync and is responsible for the personal information processed through the service. Contact <a href="mailto:mann@akyrastudios.com">mann@akyrastudios.com</a> with privacy questions or requests.</p>
+        <p>Akyra Studios operates SkillSync and is responsible for the personal information processed through the service. Write to Akyra Studios, Gota, Ahmedabad-382481, or contact our privacy team at <a href="mailto:mann@akyrastudios.com">mann@akyrastudios.com</a> with privacy questions or requests.</p>
       </>
     ),
   },
@@ -33,7 +33,7 @@ const sections: LegalSection[] = [
     title: "Resume file handling",
     content: (
       <>
-        <p>PDF and DOCX files are read in memory so SkillSync can extract their text. The original uploaded file is not persisted by the application. SkillSync does store the filename, file type, file size, extracted text, and the workspace records created from that text.</p>
+        <p>The API accepts PDF and DOCX resumes up to 10 MB. During extraction the upload may be temporarily buffered in memory or on the server’s disk. The application closes temporary uploads after processing and keeps no original-file archive. SkillSync does store the filename, file type, file size, extracted text, and the workspace records created from that text.</p>
         <p>Do not upload confidential, regulated, or highly sensitive information that is not needed for your career analysis.</p>
       </>
     ),
@@ -44,7 +44,7 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>SkillSync uses information to authenticate you, create and maintain your workspaces, compare your resume with target roles, generate learning and application materials, preserve progress, provide export and deletion controls, prevent abuse, troubleshoot errors, and secure the service.</p>
-        <p>Depending on applicable law, these activities may rely on providing the service you requested, your consent for optional processing, the operator’s legitimate interests in operating and protecting the service, or compliance with legal obligations.</p>
+        <p>We use the information you submit to provide the career tools you request. You can choose external AI and public sharing separately. We also process information where necessary to meet applicable legal duties.</p>
       </>
     ),
   },
@@ -53,7 +53,7 @@ const sections: LegalSection[] = [
     title: "Optional AI processing",
     content: (
       <>
-        <p>External AI processing is optional. When you enable it for a workspace or interview exercise, relevant content may be sent to Groq, such as the target job description, extracted resume text, role context, interview question, your answer, and recent practice context.</p>
+        <p>External AI processing is optional. With workspace AI enabled, running an analysis sends the target job description and extracted resume text to Groq. For interview coaching, the role, current answer and question are sent. A follow-up uses a general question to avoid forwarding earlier answers. Turn off the relevant switch to use local processing on subsequent requests.</p>
         <p>If you do not consent, if no provider key is configured, or if the provider is unavailable, SkillSync uses a limited local rules-based workflow where supported. AI output may be incomplete or inaccurate and should be reviewed before you use it.</p>
       </>
     ),
@@ -68,6 +68,7 @@ const sections: LegalSection[] = [
           <li><strong>Supabase:</strong> account authentication, sessions, and storage of application records in PostgreSQL. <a href="https://supabase.com/legal/customer-resources/data-processing-addendum">Supabase data-processing information</a>.</li>
           <li><strong>Render:</strong> hosting for the backend that processes uploads and application requests. <a href="https://render.com/privacy">Render privacy information</a>.</li>
           <li><strong>Vercel:</strong> hosting and delivery of the web interface. <a href="https://vercel.com/legal/privacy-notice">Vercel privacy information</a>.</li>
+          <li><strong>Google Fonts:</strong> the browser contacts Google to load typefaces. Google receives connection information including the IP address.</li>
           <li><strong>Groq:</strong> optional AI processing of relevant content when you enable it. <a href="https://console.groq.com/docs/legal/customer-data-processing-addendum">Groq data-processing information</a>.</li>
         </ul>
         <p>Hosting and security providers may process connection information such as IP addresses, request times, and diagnostic information. Provider processing and retention depend on the services and settings in use.</p>
@@ -91,8 +92,8 @@ const sections: LegalSection[] = [
     content: (
       <>
         <p>Application records remain available until you remove them, we apply a retention schedule, or they are no longer needed for the purposes described here. SkillSync does not currently apply a single automatic deletion period to every type of record.</p>
-        <p>Signed-in users can <Link to="/privacy">export their SkillSync data or permanently delete application data</Link>. Application-data deletion covers workspaces, analyses, plans, resumes and extracted text, career evidence, packages, and tracking data. It does not delete the separate Supabase identity account; contact the deployment operator to request account deletion.</p>
-        <p>Backups and security logs may remain for a limited period where the deployment operator’s infrastructure requires it, subject to applicable law.</p>
+        <p>Signed-in users can <Link to="/privacy">export their SkillSync data or permanently delete application data</Link>. Application-data deletion covers workspaces, analyses, plans, resumes and extracted text, career evidence, packages, and tracking data. It does not delete the separate Supabase identity account; use Close account in data controls or email mann@akyrastudios.com from your registered address. After checking ownership, support removes the identity, revokes public links, clears application records and confirms completion. Previously issued access tokens can remain valid until expiry.</p>
+        <p>Deletion removes live application records. Backup copies age out under the hosting provider’s backup settings. Security records may be retained to investigate incidents or meet legal obligations. Contact Akyra Studios for the retention settings that apply to your request.</p>
       </>
     ),
   },
@@ -120,8 +121,8 @@ const sections: LegalSection[] = [
     title: "International use and children",
     content: (
       <>
-        <p>Service providers may process information in countries other than your own. The deployment operator is responsible for describing those locations and using any transfer safeguards required by applicable law.</p>
-        <p>SkillSync is not directed to children under 13, or a higher minimum age where local law requires it. Do not use the service without valid parental or guardian authorization when that authorization is legally required.</p>
+        <p>Service providers may process information in countries other than your own. The deployment configuration specifies Oregon, United States, for the API. Contact Akyra Studios for information about processing locations and transfers.</p>
+        <p>The beta is open to adults aged 18 and over. We ask new and returning users to confirm eligibility before using career tools. We store the declaration version with your account. If you are under 18 or believe a child has registered, contact our privacy team to request removal. Existing users can access data controls without accepting the beta terms.</p>
       </>
     ),
   },
@@ -130,7 +131,7 @@ const sections: LegalSection[] = [
     title: "Changes and contact",
     content: (
       <>
-        <p>This policy may change when SkillSync’s features, providers, or legal obligations change. Material updates should be announced in the service, and the effective date at the top of this page should be revised.</p>
+        <p>This policy may change when SkillSync’s features, providers, or legal obligations change. We will announce material updates in the service and identify the effective date.</p>
         <p>For privacy questions, data requests, or account-deletion requests, contact Akyra Studios at <a href="mailto:mann@akyrastudios.com">mann@akyrastudios.com</a>.</p>
       </>
     ),
@@ -144,7 +145,7 @@ export function PrivacyPolicyPage() {
       eyebrow="Your data, explained"
       title="Privacy policy"
       summary="What SkillSync collects, how optional AI processing works, and the controls available for your career data."
-      effectiveDate="October 23, 2026"
+      effectiveDate="December 22, 2026"
       sections={sections}
     />
   );

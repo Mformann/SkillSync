@@ -1,10 +1,17 @@
 backend/
+tmp/
+output/
+node_modules/
+.agents/
+skills-lock.json
 graphify-out/
 design-system/
 frontend/dist/
 frontend/node_modules/
 *.png
 !frontend/public/brand/*.png
+frontend/public/brand/skillsync-lockup-tagline.png
+frontend/public/brand/skillsync-wordmark.png
 CAREER_GROWTH.md
 DEPLOYMENT.md
 PROJECT_AUDIT.md

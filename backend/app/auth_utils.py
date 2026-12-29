@@ -15,6 +15,7 @@ bearer_scheme = HTTPBearer(auto_error=False, description="Supabase user access t
 class AuthenticatedUser:
     id: str
     email: str | None = None
+    adult_beta: bool = False
 
 
 def _unauthorized() -> HTTPException:
@@ -134,7 +135,9 @@ def verify_access_token(token: str) -> AuthenticatedUser:
         if not isinstance(user_id, str) or not user_id.strip():
             raise _unauthorized()
         email = payload.get("email")
-        return AuthenticatedUser(id=user_id, email=email if isinstance(email, str) else None)
+        metadata = payload.get("user_metadata")
+        adult = isinstance(metadata, dict) and metadata.get("adult_beta_terms") == "2026-12-22"
+        return AuthenticatedUser(id=user_id, email=email if isinstance(email, str) else None, adult_beta=adult)
     except jwt.PyJWKClientConnectionError as exc:
         raise HTTPException(status_code=503, detail="Authentication service is unavailable. Try again.") from exc
     except (jwt.PyJWTError, ValueError, TypeError, OverflowError, RecursionError) as exc:
@@ -147,3 +150,9 @@ def get_current_user(
     if credentials is None or credentials.scheme.casefold() != "bearer":
         raise _unauthorized()
     return verify_access_token(credentials.credentials)
+
+
+def require_adult_beta(user: AuthenticatedUser = Depends(get_current_user)) -> AuthenticatedUser:
+    if not user.adult_beta:
+        raise HTTPException(403, "Confirm you are 18 or older and accept the beta terms to use career tools.")
+    return user

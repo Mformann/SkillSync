@@ -6,6 +6,7 @@ import { GapReportPage } from "../src/app/components/gap-report-page";
 import { UploadPage } from "../src/app/components/upload-page";
 import { AnalysisPage } from "../src/app/components/analysis-page";
 import { CareerHubPage } from "../src/app/components/career-hub-page";
+import { ApplicationPackagePage } from "../src/app/components/application-package-page";
 import { workspaceInputError, validationDetail } from "../src/lib/workspace-validation";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), getSession: vi.fn(), getUser: vi.fn() }));
@@ -34,6 +35,32 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: "candidate", email: "qa@example.com", user_metadata: { full_name: "QA Candidate" } } } });
 });
 
+it("preserves package edits after a failed save or cancelled regeneration", async () => {
+  const content = { cover_letter: "Original", recruiter_outreach: "", follow_up: "" };
+  const item = { id: 9, content, warnings: [], source_map: {} };
+  mocks.get.mockResolvedValue({ data: item });
+  mocks.patch.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({ data: { ...item, content: { ...content, cover_letter: "Edited" } } });
+  render(<MemoryRouter initialEntries={["/career/package/3"]}><Routes>
+    <Route path="/career/package/:id" element={<ApplicationPackagePage />} />
+  </Routes></MemoryRouter>);
+  const editor = await screen.findByRole("textbox", { name: "Cover letter" });
+  fireEvent.change(editor, { target: { value: "Edited" } });
+  const save = screen.getByRole("button", { name: "Save changes" });
+  fireEvent.click(save);
+  expect((await screen.findByRole("alert")).textContent).toContain("could not be saved");
+  const confirmation = vi.spyOn(window, "confirm").mockReturnValue(false);
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(confirmation).toHaveBeenCalledOnce();
+    expect(mocks.post).not.toHaveBeenCalled();
+  } finally {
+    confirmation.mockRestore();
+  }
+  fireEvent.click(save);
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalledTimes(2));
+  expect(mocks.patch).toHaveBeenLastCalledWith("/product/packages/9", { content: { ...content, cover_letter: "Edited" } });
+});
+
 describe("factual dashboard and gap views", () => {
   it.each([0, null])("shows an authoritative %s score without inventing a completion", async score => {
     mocks.get.mockImplementation(async (url: string) => ({ data: url === "/resume/all"
@@ -50,7 +77,7 @@ describe("factual dashboard and gap views", () => {
   it.each([{ analysis_id: 99, stale: false }, { analysis_id: 23, stale: true }])("ignores an unrelated or stale learning plan: %j", async plan => {
     mocks.get.mockImplementation(async (url: string) => {
       if (url === "/resume/all") return { data: [{ id: 23, filename: "fixture.docx" }] };
-      if (url === "/dashboard/summary") return { data: summary(0) };
+      if (url === "/dashboard/summary") return { data: { ...summary(0), recentHistory: [{ id: 23, filename: "fixture.docx" }], historyCursor: null } };
       if (url.includes("explainable")) return { data: { analysis_id: 23, stale: false, context: { job_title: "Engineer" }, result: {
         requirements: [{ name: "Docker", priority: "required" }], matches: [{ requirement_name: "Docker", status: "missing_skill" }],
       } } };
@@ -60,6 +87,7 @@ describe("factual dashboard and gap views", () => {
     expect(await screen.findByRole("button", { name: "Remaining Gaps (1)" })).toBeTruthy();
     expect(screen.queryByText("Learning task complete")).toBeNull();
     expect(mocks.get.mock.calls.map(call => call[0])).toContain("/learning/plans/by-analysis/23");
+    expect(mocks.get.mock.calls.map(call => call[0])).not.toContain("/resume/all");
   });
 
   it.each(["pending", "stale", "legacy", "unavailable"])("shows a %s gap notice instead of sample scores", async status => {

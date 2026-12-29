@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StrictInt, field_val
 from sqlalchemy.orm import Session
 
 from .. import growth_models as gm, models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, require_adult_beta
 from ..database import get_session
 from ..workspace_validation import WorkspaceCreate
 from ..services.growth_service import (QUESTION_BANK, calendar_export, grade_questions,
@@ -47,7 +47,7 @@ def assessment_out(item):
 
 
 @router.get("/assessments")
-def assessments(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def assessments(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     items = db.query(gm.SkillAssessment).filter(gm.SkillAssessment.user_id == user.id).order_by(gm.SkillAssessment.id.desc()).limit(100).all()
     return {"supported_skills": list(QUESTION_BANK), "attempts": [assessment_out(a) for a in items]}
 
@@ -57,7 +57,7 @@ class AssessmentStart(Input):
 
 
 @router.post("/assessments", status_code=201)
-def start_assessment(payload: AssessmentStart, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def start_assessment(payload: AssessmentStart, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     skill = next((s for s in QUESTION_BANK if s.casefold() == payload.skill.casefold()), None)
     if not skill:
         raise HTTPException(422, "This skill has no curated assessment yet. Its progress remains self-reported.")
@@ -76,7 +76,7 @@ class AssessmentSubmit(Input):
 
 
 @router.post("/assessments/{attempt_id}/submit")
-def submit_assessment(attempt_id: int, payload: AssessmentSubmit, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def submit_assessment(attempt_id: int, payload: AssessmentSubmit, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     item = owned(db, gm.SkillAssessment, attempt_id, user)
     if item.submitted_at:
         raise HTTPException(409, "This attempt is already submitted. Start a new assessment to retest.")
@@ -106,7 +106,7 @@ class Replan(Input):
 
 
 @router.get("/plans/{plan_id}/schedule")
-def saved_schedule(plan_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def saved_schedule(plan_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     plan = owned(db, models.LearningPlan, plan_id, user)
     record = db.query(gm.GrowthPreferences).filter(gm.GrowthPreferences.user_id == user.id).first()
     stored = (record.preferences if record else {}).get("schedules", {}).get(str(plan.id))
@@ -114,7 +114,7 @@ def saved_schedule(plan_id: int, db: Session = Depends(get_session), user: Authe
 
 
 @router.post("/plans/{plan_id}/replan")
-def replan(plan_id: int, payload: Replan, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def replan(plan_id: int, payload: Replan, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     plan = owned(db, models.LearningPlan, plan_id, user)
     if payload.target_date > date.today() + timedelta(days=730):
         raise HTTPException(422, "Choose a deadline within two years.")
@@ -137,11 +137,14 @@ def inbox_items(db, user):
     items = [{"id": f"manual:{r.id}", "title": r.title, "due_date": r.due_date.isoformat(),
               "workspace_id": r.target_job_id, "kind": "reminder", "path": "/career/growth?tab=contacts"}
              for r in db.query(gm.CareerReminder).filter(gm.CareerReminder.user_id == user.id, gm.CareerReminder.completed.is_(False)).all()]
-    plans = db.query(models.LearningPlan).filter(models.LearningPlan.user_id == user.id, models.LearningPlan.status == "active").all()
-    for plan in plans:
-        items += [{"id": f"task:{t.id}:{t.due_date}", "title": t.title, "due_date": t.due_date.isoformat(),
-                   "workspace_id": plan.target_job_id, "kind": "learning", "path": f"/roadmap/{plan.analysis_id}"}
-                  for t in plan.tasks if t.progress < 100]
+    task, plan = models.LearningTask, models.LearningPlan
+    upcoming = (db.query(task.id, task.title, task.due_date, plan.target_job_id, plan.analysis_id)
+                .join(plan, task.plan_id == plan.id)
+                .filter(plan.user_id == user.id, plan.status == "active", task.progress < 100)
+                .order_by(plan.id, task.order_index, task.id))
+    items += [{"id": f"task:{row.id}:{row.due_date}", "title": row.title, "due_date": row.due_date.isoformat(),
+               "workspace_id": row.target_job_id, "kind": "learning", "path": f"/roadmap/{row.analysis_id}"}
+              for row in upcoming]
     items += [{"id": f"application:{a.id}:{a.next_action_date}", "title": a.next_action or "Follow up on application",
                "due_date": a.next_action_date.isoformat(), "workspace_id": a.target_job_id,
                "kind": "application", "path": "/career"}
@@ -151,7 +154,7 @@ def inbox_items(db, user):
 
 
 @router.get("/reminders")
-def reminders(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def reminders(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     return {"items": inbox_items(db, user), "today": date.today().isoformat(), "delivery": "in_app_and_calendar"}
 
 
@@ -162,7 +165,7 @@ class ReminderCreate(Input):
 
 
 @router.post("/reminders", status_code=201)
-def create_reminder(payload: ReminderCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def create_reminder(payload: ReminderCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     if payload.workspace_id:
         get_owned_workspace(payload.workspace_id, user, db)
     if db.query(gm.CareerReminder).filter(gm.CareerReminder.user_id == user.id).count() >= 1000:
@@ -174,7 +177,7 @@ def create_reminder(payload: ReminderCreate, db: Session = Depends(get_session),
 
 
 @router.post("/reminders/{reminder_id}/dismiss")
-def dismiss_reminder(reminder_id: str, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def dismiss_reminder(reminder_id: str, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     if reminder_id not in {i["id"] for i in inbox_items(db, user)}:
         raise HTTPException(404, "Reminder not found.")
     if reminder_id.startswith("manual:"):
@@ -188,7 +191,7 @@ def dismiss_reminder(reminder_id: str, db: Session = Depends(get_session), user:
 
 
 @router.get("/calendar")
-def calendar(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def calendar(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     return Response(calendar_export(inbox_items(db, user)), media_type="text/calendar",
                     headers={"Content-Disposition": 'attachment; filename="skillsync-calendar.ics"', "Cache-Control": "no-store"})
 
@@ -204,12 +207,12 @@ class ContactCreate(Input):
 
 
 @router.get("/contacts")
-def contacts(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def contacts(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     return [{"id": r.id, "workspace_id": r.target_job_id, **r.details} for r in db.query(gm.CareerContact).filter(gm.CareerContact.user_id == user.id).order_by(gm.CareerContact.id.desc()).all()]
 
 
 @router.post("/contacts", status_code=201)
-def create_contact(payload: ContactCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def create_contact(payload: ContactCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     get_owned_workspace(payload.workspace_id, user, db)
     if db.query(gm.CareerContact).filter(gm.CareerContact.user_id == user.id).count() >= 1000:
         raise HTTPException(429, "Contact storage limit reached.")
@@ -220,7 +223,7 @@ def create_contact(payload: ContactCreate, db: Session = Depends(get_session), u
 
 
 @router.put("/contacts/{contact_id}")
-def update_contact(contact_id: int, payload: ContactCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def update_contact(contact_id: int, payload: ContactCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     item = owned(db, gm.CareerContact, contact_id, user)
     get_owned_workspace(payload.workspace_id, user, db)
     item.target_job_id, item.details = payload.workspace_id, payload.model_dump(mode="json", exclude={"workspace_id"})
@@ -229,7 +232,7 @@ def update_contact(contact_id: int, payload: ContactCreate, db: Session = Depend
 
 
 @router.delete("/contacts/{contact_id}", status_code=204)
-def delete_contact(contact_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def delete_contact(contact_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     db.delete(owned(db, gm.CareerContact, contact_id, user))
     db.commit()
 
@@ -239,7 +242,7 @@ class JobLink(Input):
 
 
 @router.post("/jobs/preview")
-def job_preview(payload: JobLink, user: AuthenticatedUser = Depends(get_current_user)):
+def job_preview(payload: JobLink, user: AuthenticatedUser = Depends(require_adult_beta)):
     try:
         return import_job(payload.url)
     except ValueError as exc:
@@ -253,7 +256,7 @@ class JobSave(WorkspaceCreate):
 
 
 @router.post("/jobs/save", status_code=201)
-def save_job(payload: JobSave, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def save_job(payload: JobSave, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     existing = db.query(models.JobApplication).filter(models.JobApplication.user_id == user.id, models.JobApplication.job_url == str(payload.url)).first()
     if existing:
         return {"workspace_id": existing.target_job_id, "already_saved": True}
@@ -281,13 +284,13 @@ class JobPreferences(Input):
 
 
 @router.get("/preferences")
-def get_preferences(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def get_preferences(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     record = db.query(gm.GrowthPreferences).filter(gm.GrowthPreferences.user_id == user.id).first()
     return (record.preferences if record else {}).get("jobs", JobPreferences().model_dump())
 
 
 @router.put("/preferences")
-def put_preferences(payload: JobPreferences, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def put_preferences(payload: JobPreferences, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     record = preferences_record(db, user)
     record.preferences = {**record.preferences, "jobs": payload.model_dump()}
     db.commit()
@@ -295,7 +298,7 @@ def put_preferences(payload: JobPreferences, db: Session = Depends(get_session),
 
 
 @router.get("/jobs")
-def jobs(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def jobs(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     preferences = get_preferences(db, user)
     # Use the latest submitted assessment, not the best historical score.
     latest = {}
@@ -312,7 +315,7 @@ class InterviewTurn(Input):
 
 
 @router.post("/interviews/{session_id}/turn")
-def interview_turn(session_id: int, payload: InterviewTurn, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def interview_turn(session_id: int, payload: InterviewTurn, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     item = owned(db, models.InterviewSession, session_id, user)
     question = next((q for q in item.questions if q["id"] == payload.question_id), None)
     if not question:
@@ -329,9 +332,9 @@ def interview_turn(session_id: int, payload: InterviewTurn, db: Session = Depend
         raise HTTPException(429, "Daily practice limit reached. Try again tomorrow.")
     record.preferences = {**record.preferences, "practice_daily": {"date": today, "count": used + 1}}
     workspace = get_owned_workspace(item.target_job_id, user, db)
-    history = [{"question": q["question"], "answer": (item.answers or {}).get(q["id"], "")}
-               for q in item.questions if q["id"] in (item.answers or {})]
-    result = interview_feedback(question["question"], payload.answer, workspace.title, history, payload.ai_consent)
+    # Older follow-up prompts can quote an answer entered during local practice.
+    prompt = "Explain your decision and how you would demonstrate its result." if question.get("parent_id") else question["question"]
+    result = interview_feedback(prompt, payload.answer, workspace.title, payload.ai_consent)
     followup = {"id": f"follow-{secrets.token_hex(6)}", "question": result["follow_up"],
                 "requirement": question.get("requirement", ""), "parent_id": question["id"], "focus": "Explain your decision and supportable evidence."}
     item.answers = {**(item.answers or {}), question["id"]: payload.answer}
@@ -351,20 +354,20 @@ class PassportCreate(Input):
 
 
 @router.get("/passport/options")
-def passport_options(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def passport_options(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     return {"evidence": [{"id": e.id, "title": e.title, "description": e.description, "url": e.url, "skills": e.skills,
                            "verification_status": "self_reported"} for e in db.query(models.PortfolioEvidence).filter(models.PortfolioEvidence.user_id == user.id).all()],
             "assessments": [assessment_out(a) for a in db.query(gm.SkillAssessment).filter(gm.SkillAssessment.user_id == user.id, gm.SkillAssessment.submitted_at.is_not(None)).order_by(gm.SkillAssessment.id.desc()).limit(100)]}
 
 
 @router.get("/passport/shares")
-def shares(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def shares(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     return [{"id": s.id, "created_at": s.created_at, "expires_at": s.expires_at, "revoked": s.revoked,
              "snapshot": s.snapshot} for s in db.query(gm.PassportShare).filter(gm.PassportShare.user_id == user.id).order_by(gm.PassportShare.id.desc()).all()]
 
 
 @router.post("/passport/shares", status_code=201)
-def create_share(payload: PassportCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def create_share(payload: PassportCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     if not payload.sharing_consent:
         raise HTTPException(422, "Confirm sharing consent. Anyone with the link can see the selected snapshot.")
     evidence = db.query(models.PortfolioEvidence).filter(models.PortfolioEvidence.user_id == user.id, models.PortfolioEvidence.id.in_(payload.evidence_ids)).all()
@@ -392,7 +395,7 @@ def create_share(payload: PassportCreate, db: Session = Depends(get_session), us
 
 
 @router.delete("/passport/shares/{share_id}", status_code=204)
-def revoke_share(share_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def revoke_share(share_id: int, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     owned(db, gm.PassportShare, share_id, user).revoked = True
     db.commit()
 
@@ -429,7 +432,7 @@ class ReviewCreate(Input):
 
 
 @router.post("/public/passport/{token}/reviews", status_code=201)
-def review_passport(token: str, payload: ReviewCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(get_current_user)):
+def review_passport(token: str, payload: ReviewCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
     share = active_share(token, db)
     if share.user_id == user.id:
         raise HTTPException(403, "You cannot independently review your own passport.")

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .. import models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, require_adult_beta
 from ..database import get_session
 from ..services.analysis_runs import derived_is_stale, material_fingerprint, require_current_result
 from ..services.roadmap_service import (
@@ -99,7 +99,7 @@ def _owned_plan(plan_id: int, user: AuthenticatedUser, db: Session) -> models.Le
 def create_or_recalculate_plan(
     payload: PlanCreate,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     if payload.target_date <= date.today():
         raise HTTPException(status_code=422, detail="Target date must be in the future.")
@@ -172,7 +172,7 @@ def create_or_recalculate_plan(
 def get_plan_for_analysis(
     analysis_id: int,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     plan = db.query(models.LearningPlan).filter(
         models.LearningPlan.analysis_id == analysis_id,
@@ -186,7 +186,7 @@ def get_plan_for_analysis(
 @router.get("/plans/latest")
 def get_latest_plan(
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     plan = (
         db.query(models.LearningPlan)
@@ -204,7 +204,7 @@ def update_task(
     task_id: int,
     payload: TaskUpdate,
     db: Session = Depends(get_session),
-    current_user: AuthenticatedUser = Depends(get_current_user),
+    current_user: AuthenticatedUser = Depends(require_adult_beta),
 ):
     task = (
         db.query(models.LearningTask)

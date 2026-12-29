@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, selectinload, load_only
 
 from .. import models
-from ..auth_utils import AuthenticatedUser, get_current_user
+from ..auth_utils import AuthenticatedUser, require_adult_beta
 from ..database import get_session
 from ..services.career_service import generate_interview_questions, readiness_summary, score_practice_answer
 from ..services.analysis_views import current_view
@@ -81,7 +81,7 @@ def _readiness(analysis, workspace):
 @router.get("/workspaces")
 def career_workspaces(response: Response, limit: int = Query(default=PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     before_id: int | None = Query(default=None, gt=0),
-    db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+    db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     query = db.query(models.TargetJob).filter(
         models.TargetJob.user_id == current_user.id, models.TargetJob.is_archived.is_(False),
     ).options(load_only(models.TargetJob.id, models.TargetJob.title, models.TargetJob.company),
@@ -105,7 +105,7 @@ def career_workspaces(response: Response, limit: int = Query(default=PAGE_SIZE, 
 
 
 @router.get("/workspaces/{workspace_id}")
-def career_workspace(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def career_workspace(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     workspace = _workspace(workspace_id, current_user, db)
     analysis = latest_analyses(db, current_user.id, [workspace.id]).get(workspace.id)
     return {
@@ -118,7 +118,7 @@ def career_workspace(workspace_id: int, db: Session = Depends(get_session), curr
 
 
 @router.put("/workspaces/{workspace_id}/application")
-def save_application(workspace_id: int, payload: ApplicationUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def save_application(workspace_id: int, payload: ApplicationUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     workspace = _workspace(workspace_id, current_user, db)
     item = workspace.application or models.JobApplication(user_id=current_user.id, target_job_id=workspace.id)
     previous = item.status
@@ -137,7 +137,7 @@ def save_application(workspace_id: int, payload: ApplicationUpdate, db: Session 
 
 
 @router.post("/workspaces/{workspace_id}/evidence", status_code=status.HTTP_201_CREATED)
-def add_evidence(workspace_id: int, payload: EvidenceCreate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def add_evidence(workspace_id: int, payload: EvidenceCreate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     workspace = _workspace(workspace_id, current_user, db)
     item = models.PortfolioEvidence(user_id=current_user.id, target_job_id=workspace.id, **payload.model_dump())
     db.add(item)
@@ -147,7 +147,7 @@ def add_evidence(workspace_id: int, payload: EvidenceCreate, db: Session = Depen
 
 
 @router.post("/workspaces/{workspace_id}/interview-sessions", status_code=status.HTTP_201_CREATED)
-def create_interview(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def create_interview(workspace_id: int, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     workspace = _workspace(workspace_id, current_user, db)
     analysis = max(workspace.analyses, key=lambda item: item.id, default=None)
     if not analysis or not analysis.explainable_data:
@@ -163,7 +163,7 @@ def create_interview(workspace_id: int, db: Session = Depends(get_session), curr
 
 
 @router.patch("/interview-sessions/{session_id}/answer")
-def save_answer(session_id: int, payload: AnswerUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(get_current_user)):
+def save_answer(session_id: int, payload: AnswerUpdate, db: Session = Depends(get_session), current_user: AuthenticatedUser = Depends(require_adult_beta)):
     item = db.query(models.InterviewSession).filter(models.InterviewSession.id == session_id, models.InterviewSession.user_id == current_user.id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Interview session not found.")

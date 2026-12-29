@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /upload
+Disallow: /workspaces
+Disallow: /analysis
+Disallow: /gap-report
+Disallow: /roadmap
+Disallow: /resume-studio
+Disallow: /career
+Disallow: /privacy
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+
+Sitemap: https://skillsync-akyrastudios.vercel.app/sitemap.xml

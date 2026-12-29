@@ -1,15 +1,5 @@
 import axios from "axios";
-import {
-  AlertCircle,
-  BriefcaseBusiness,
-  Building2,
-  CheckCircle2,
-  FileText,
-  Loader2,
-  Upload,
-  X,
-} from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AlertCircle, CheckCircle2, FileText, Loader2, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -21,11 +11,13 @@ const VALID_TYPES = [
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ];
 
+const inputClass =
+  "min-h-11 w-full rounded-lg border border-border bg-input-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none focus:ring-2 focus:ring-ring/20";
+
 export function UploadPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const workspaceId = params.get("workspace");
-  const reduceMotion = useReducedMotion();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -38,16 +30,30 @@ export function UploadPage() {
   const [error, setError] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(Boolean(workspaceId));
   const [workspaceReady, setWorkspaceReady] = useState(!workspaceId);
+
   useEffect(() => {
     const controller = new AbortController();
-    setWorkspaceLoading(Boolean(workspaceId)); setWorkspaceReady(!workspaceId);
+    setWorkspaceLoading(Boolean(workspaceId));
+    setWorkspaceReady(!workspaceId);
     if (!workspaceId) return () => controller.abort();
-    api.get(`/workspaces/${encodeURIComponent(workspaceId)}`, { signal: controller.signal }).then(response => {
-      if (controller.signal.aborted) return;
-      setTitle(response.data.title); setCompany(response.data.company || ""); setDescription(response.data.description);
-      setAiConsent(response.data.ai_consent); setWorkspaceReady(true);
-    }).catch(() => { if (!controller.signal.aborted) setError("Could not load this saved job. Return to Target Jobs and choose it again."); })
-      .finally(() => { if (!controller.signal.aborted) setWorkspaceLoading(false); });
+    api
+      .get(`/workspaces/${encodeURIComponent(workspaceId)}`, { signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        setTitle(response.data.title);
+        setCompany(response.data.company || "");
+        setDescription(response.data.description);
+        setAiConsent(response.data.ai_consent);
+        setWorkspaceReady(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError("Could not load this saved job. Return to Target Jobs and choose it again.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setWorkspaceLoading(false);
+      });
     return () => controller.abort();
   }, [workspaceId]);
 
@@ -110,7 +116,7 @@ export function UploadPage() {
       setProgress(0);
       const response = await api.post("/resume/upload", formData, {
         onUploadProgress: (event) => {
-          if (event.total) setProgress(Math.round((event.loaded * 100) / event.total));
+          if (event.total) setProgress(Math.min(100, Math.floor((event.loaded * 100) / event.total)));
         },
       });
       navigate(`/analysis/${response.data.analysis_id}`);
@@ -127,196 +133,193 @@ export function UploadPage() {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25 }}
-      >
-        <div className="mb-8 max-w-3xl">
-          <p className="mb-2 text-sm font-medium text-primary">New target workspace</p>
-          <h1 className="text-3xl tracking-tight sm:text-4xl">Match your resume to a real opportunity</h1>
-          {workspaceId && <p role="status" className="mt-3 text-sm text-muted-foreground">{workspaceLoading ? "Loading saved job…" : workspaceReady ? "Using your saved target-job workspace. No duplicate job will be created." : "Saved job could not be loaded."}</p>}
-          <p className="mt-3 text-muted-foreground">
-            Add the job description and the resume you plan to use. SkillSync will
-            verify resume evidence and calculate an explainable match.
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+      <header className="mb-8 max-w-2xl">
+        <h1 className="text-3xl font-semibold tracking-[-0.03em] text-foreground">Add a target job</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Create a job and attach your resume.</p>
+        {workspaceId && (
+          <p role="status" className="mt-3 rounded-lg bg-muted px-3.5 py-2 text-xs text-muted-foreground">
+            {workspaceLoading
+              ? "Loading saved job…"
+              : workspaceReady
+                ? "Using your saved target-job workspace. No duplicate job will be created."
+                : "Saved job could not be loaded."}
           </p>
-        </div>
+        )}
+      </header>
 
-        <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-            <div className="mb-6 flex items-start gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                <BriefcaseBusiness className="size-5 text-primary" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-xl">Target job</h2>
-                <p className="text-sm text-muted-foreground">Tell us which role you are preparing for.</p>
-              </div>
+      <form onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        <section className="space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div>
+            <label htmlFor="job-title" className="mb-1.5 block text-sm font-medium text-foreground">
+              Job title
+            </label>
+            <input
+              id="job-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              minLength={workspaceLimits.titleMin}
+              maxLength={workspaceLimits.titleMax}
+              placeholder="Frontend Engineer"
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="company" className="mb-1.5 block text-sm font-medium text-foreground">
+              Company <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <input
+              id="company"
+              value={company}
+              onChange={(event) => setCompany(event.target.value)}
+              maxLength={workspaceLimits.companyMax}
+              placeholder="Northline"
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-4">
+              <label htmlFor="job-description" className="text-sm font-medium text-foreground">
+                Job description
+              </label>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {description.length.toLocaleString()} / 50,000
+              </span>
             </div>
+            <textarea
+              id="job-description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              required
+              minLength={workspaceLimits.descriptionMin}
+              maxLength={workspaceLimits.descriptionMax}
+              rows={11}
+              placeholder="Build accessible React interfaces and write automated tests."
+              aria-describedby="job-description-help"
+              className={`${inputClass} min-h-40 resize-y leading-relaxed`}
+            />
+            <p id="job-description-help" className="mt-2 text-xs text-muted-foreground">
+              Include the complete description so SkillSync can distinguish required and preferred skills.
+            </p>
+          </div>
+        </section>
 
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label htmlFor="job-title" className="mb-2 block text-sm">Job title</label>
-                <input
-                  id="job-title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  required
-                  minLength={workspaceLimits.titleMin}
-                  maxLength={workspaceLimits.titleMax}
-                  placeholder="Frontend Engineer"
-                  className="min-h-11 w-full rounded-lg border border-input bg-input-background px-3 focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-              </div>
-              <div>
-                <label htmlFor="company" className="mb-2 block text-sm">Company <span className="font-normal text-muted-foreground">(optional)</span></label>
-                <div className="relative">
-                  <Building2 className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                  <input
-                    id="company"
-                    value={company}
-                    onChange={(event) => setCompany(event.target.value)}
-                    maxLength={workspaceLimits.companyMax}
-                    placeholder="Acme"
-                    className="min-h-11 w-full rounded-lg border border-input bg-input-background pl-10 pr-3 focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <div className="mb-2 flex items-center justify-between gap-4">
-                <label htmlFor="job-description" className="text-sm">Job description</label>
-                <span className="text-xs text-muted-foreground">{description.length.toLocaleString()} / 50,000</span>
-              </div>
-              <textarea
-                id="job-description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                required
-                minLength={workspaceLimits.descriptionMin}
-                maxLength={workspaceLimits.descriptionMax}
-                rows={15}
-                placeholder="Paste the complete job description, including responsibilities and requirements…"
-                aria-describedby="job-description-help"
-                className="w-full resize-y rounded-lg border border-input bg-input-background p-3 leading-relaxed focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-              <p id="job-description-help" className="mt-2 text-sm text-muted-foreground">
-                Include the complete description so future analysis can distinguish required and preferred skills.
+        <section className="flex flex-col justify-between space-y-5 rounded-2xl border border-border bg-card p-5 sm:p-6">
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-sm font-medium text-foreground">Resume</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                PDF or DOCX, up to 10 MB. Processing can use temporary disk space. Your workspace stores the filename and extracted text. Omit Aadhaar numbers, bank details, medical history and unnecessary referee details.
               </p>
-            </div>
-          </section>
 
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-            <div className="mb-6 flex items-start gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                <FileText className="size-5 text-primary" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 className="text-xl">Resume</h2>
-                <p className="text-sm text-muted-foreground">PDF or DOCX, up to 10 MB. Use selectable text. Images and embedded files are not read.</p>
-              </div>
-            </div>
-
-            {!file ? (
-              <div
-                onDragEnter={(event) => { event.preventDefault(); setDragActive(true); }}
-                onDragOver={(event) => event.preventDefault()}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={handleDrop}
-                className={`rounded-xl border-2 border-dashed p-8 text-center transition-colors ${
-                  dragActive ? "border-primary bg-primary/5" : "border-border"
-                }`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.docx"
-                  onChange={handleChange}
-                  className="peer sr-only"
-                  id="resume-file"
-                />
-                <Upload className="mx-auto size-8 text-primary" aria-hidden="true" />
-                <p className="mt-4 font-medium">Drop your resume here</p>
-                <p className="mt-1 text-sm text-muted-foreground">or choose a file from your device</p>
-                <label
-                  htmlFor="resume-file"
-                  className="mt-5 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-primary px-5 text-sm text-primary-foreground transition-colors hover:bg-primary/90 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring"
+              {!file ? (
+                <div
+                  onDragEnter={(event) => {
+                    event.preventDefault();
+                    setDragActive(true);
+                  }}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDragLeave={() => setDragActive(false)}
+                  onDrop={handleDrop}
+                  className={`mt-3 rounded-xl border border-dashed p-6 text-center transition-colors ${
+                    dragActive ? "border-foreground bg-muted" : "border-border bg-muted/40"
+                  }`}
                 >
-                  Choose resume
-                </label>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-border bg-muted/40 p-5">
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-600" aria-hidden="true" />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx"
+                    onChange={handleChange}
+                    className="peer sr-only"
+                    id="resume-file"
+                  />
+                  <Upload className="mx-auto size-6 text-muted-foreground" aria-hidden="true" />
+                  <p className="mt-3 text-sm font-medium text-foreground">Drop your resume here</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">or select a file from your device</p>
+                  <label
+                    htmlFor="resume-file"
+                    className="button-press mt-4 inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring"
+                  >
+                    Choose resume
+                  </label>
+                </div>
+              ) : (
+                <div className="mt-3 flex items-center gap-3 rounded-xl border border-border bg-muted p-4">
+                  <FileText className="size-5 shrink-0 text-foreground" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{file.name}</p>
-                    <p className="text-sm text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+                    <p className="truncate text-sm font-medium text-foreground">{file.name}</p>
+                    <p className="text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
                   </div>
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   <button
                     type="button"
                     onClick={removeFile}
-                    className="flex size-11 items-center justify-center rounded-lg hover:bg-accent"
+                    className="button-press flex size-10 items-center justify-center rounded-lg hover:bg-background"
                     aria-label="Remove selected resume"
                   >
                     <X className="size-4" />
                   </button>
                 </div>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-muted p-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <label htmlFor="ai-consent-toggle" className="block cursor-pointer text-sm font-semibold text-foreground">
+                    External AI processing · {aiConsent ? "On" : "Off"}
+                  </label>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    When enabled, analysis sends extracted resume text and the target job description to Groq. Turn this off for local comparison.
+                  </p>
+                </div>
+                <input
+                  id="ai-consent-toggle"
+                  type="checkbox"
+                  checked={aiConsent}
+                  onChange={(event) => setAiConsent(event.target.checked)}
+                  className="mt-1 size-4 shrink-0 cursor-pointer accent-foreground"
+                />
               </div>
-            )}
+            </div>
 
             {error && (
-              <div className="mt-5 flex gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
+              <div
+                className="flex gap-2.5 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive"
+                role="alert"
+              >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
-            <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4">
-              <input
-                type="checkbox"
-                checked={aiConsent}
-                onChange={(event) => setAiConsent(event.target.checked)}
-                className="mt-1 size-4 accent-primary"
-              />
-              <span>
-                <span className="block text-sm font-medium">Enable AI-assisted analysis</span>
-                <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                  Allows SkillSync to send the job description and extracted resume text to the configured Groq model.
-                  Leave this off to use the limited on-server comparison.
-                </span>
-              </span>
-            </label>
-
             {uploading && (
-              <div className="mt-5" role="status">
-                <div className="mb-2 flex justify-between text-sm">
-                  <span>Creating workspace</span>
-                  <span>{progress}%</span>
+              <div>
+                <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
+                  <span role="status">{progress === 100 ? "Upload complete. Processing resume…" : "Uploading resume…"}</span>
+                  <span aria-hidden="true" className="tabular-nums">{progress}%</span>
                 </div>
-                <div className="h-2 overflow-hidden rounded-full bg-secondary">
-                  <div className="h-full bg-primary transition-[width]" style={{ width: `${progress}%` }} />
+                <div role="progressbar" aria-label="Resume upload" aria-valuemin={0} aria-valuemax={100}
+                  aria-valuenow={progress} className="h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="upload-progress-fill h-full origin-left rounded-full bg-primary" style={{ transform: `scaleX(${progress / 100})` }} />
                 </div>
               </div>
             )}
+          </div>
 
-            <button
-              type="submit"
-              disabled={uploading || workspaceLoading || !workspaceReady}
-              className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {uploading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-              {uploading ? "Saving resume…" : workspaceId ? "Upload resume to saved job" : "Create workspace"}
-            </button>
-
-            <p className="mt-4 text-center text-xs leading-relaxed text-muted-foreground">
-              Your original file is processed in memory. Extracted text is saved in your workspace and sent externally only with the consent above.
-            </p>
-          </section>
-        </form>
-      </motion.div>
+          <button
+            type="submit"
+            disabled={uploading || workspaceLoading || !workspaceReady}
+            className="button-press flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {uploading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {uploading ? "Saving resume…" : workspaceId ? "Upload resume to saved job" : "Save and analyse"}
+          </button>
+        </section>
+      </form>
     </main>
   );
 }

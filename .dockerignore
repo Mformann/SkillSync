@@ -2,6 +2,12 @@
 
 # Frontend (not needed in backend image)
 frontend/
+tmp/
+output/
+node_modules/
+.agents/
+*.png
+skills-lock.json
 
 # Design assets
 design-system/

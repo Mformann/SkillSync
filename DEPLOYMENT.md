@@ -322,3 +322,7 @@ Then verify the deployed system:
 GitHub Actions runs the repeatable frontend and backend checks for pushes and
 pull requests. Hosted Supabase permissions, RLS policies, email delivery, and
 real production secrets still require environment-specific review.
+
+## Beta privacy operations
+
+Before opening registration, configure the Supabase signup hook, confirm the responder roster and verify provider settings using the [beta privacy operations runbook](qa/BETA_PRIVACY_OPERATIONS.md).

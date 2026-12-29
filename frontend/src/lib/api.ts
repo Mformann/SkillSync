@@ -22,6 +22,13 @@ api.interceptors.request.use(async (config) => {
 type RetryableRequest = InternalAxiosRequestConfig & { sessionRetried?: boolean };
 let sessionRefresh: ReturnType<typeof supabase.auth.refreshSession> | null = null;
 
+const READ_RETRY_DELAY_MS = 350;
+const RETRYABLE_READ_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+function wait(milliseconds: number) {
+  return new Promise(resolve => window.setTimeout(resolve, milliseconds));
+}
+
 api.interceptors.response.use(response => response, async error => {
   const request = error.config as RetryableRequest | undefined;
   if (error.response?.status !== 401 || !request || request.sessionRetried) throw error;
@@ -33,5 +40,22 @@ api.interceptors.response.use(response => response, async error => {
   const { data, error: refreshError } = await sessionRefresh;
   if (refreshError || !data.session) throw error;
   request.headers.Authorization = `Bearer ${data.session.access_token}`;
+  return api(request);
+});
+
+api.interceptors.response.use(response => response, async error => {
+  const request = error.config as (RetryableRequest & { readRetried?: boolean }) | undefined;
+  const method = request?.method?.toUpperCase();
+  const retryableFailure = !error.response || RETRYABLE_READ_STATUSES.has(error.response.status)
+    || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+
+  // Render's free instance can wake after the browser's first read times out.
+  // Retry safe reads once, but never replay a mutation or an aborted component request.
+  if (method !== "GET" || !request || request.readRetried || request.signal?.aborted || !retryableFailure) {
+    throw error;
+  }
+
+  request.readRetried = true;
+  await wait(READ_RETRY_DELAY_MS);
   return api(request);
 });

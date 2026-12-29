@@ -194,7 +194,7 @@ def api_environment():
         with factory() as session:
             yield session
     app.dependency_overrides[get_session] = database
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="synthetic-parser-user")
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(adult_beta=True, id="synthetic-parser-user")
     yield app, factory
     engine.dispose()
 
@@ -208,6 +208,25 @@ def test_failed_document_processing_does_not_create_records(api_environment):
     with factory() as session:
         for model in (models.TargetJob, models.Resume, models.Analysis):
             assert session.query(model).count() == 0
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_large_multipart_files_are_closed_on_acceptance_and_rejection(api_environment, monkeypatch, valid):
+    from tempfile import SpooledTemporaryFile
+    app, _ = api_environment
+    opened = []
+    def track_file(*args, **kwargs):
+        file = SpooledTemporaryFile(*args, **kwargs)
+        opened.append(file)
+        return file
+    monkeypatch.setattr("starlette.formparsers.SpooledTemporaryFile", track_file)
+    monkeypatch.setattr("app.routers.resume.parse_resume", lambda *_: "Synthetic resume text for the file lifecycle test.")
+    body = (b"%PDF-" if valid else b"other") + b"x" * (1024 * 1024 + 1)
+    response = TestClient(app).post("/resume/upload",
+        data={"job_role": "Engineer", "job_description": "Build reliable software and maintain automated tests for production systems."},
+        files={"file": ("example.pdf", body, "application/pdf")})
+    assert response.status_code == (200 if valid else 400)
+    assert len(opened) == 1 and opened[0]._rolled and opened[0].closed
 
 
 def test_upload_parser_does_not_block_health_requests(api_environment, tmp_path, monkeypatch):

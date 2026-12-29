@@ -74,7 +74,7 @@ def test_workspace_ownership_isolated_between_two_users():
             yield db
 
     app.dependency_overrides[get_session] = database
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=identity["id"])
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(adult_beta=True, id=identity["id"])
     client = TestClient(app)
     payload = {"title": "Frontend engineer", "description": "Build accessible React applications with TypeScript and automated tests."}
     first = client.post("/workspaces", json=payload)

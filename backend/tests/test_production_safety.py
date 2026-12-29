@@ -20,9 +20,10 @@ def test_error_is_safe_traceable_uncached_and_readable_by_trusted_frontend(caplo
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
-    assert response.json()["request_id"] == response.headers["x-request-id"] == "safe-correlation-id"
+    assert response.json()["request_id"] == response.headers["x-request-id"]
     assert "private resume" not in response.text + caplog.text
-    assert "safe-correlation-id" in caplog.text
+    assert response.headers["x-request-id"] in caplog.text
+    assert "safe-correlation-id" not in caplog.text
 
 
 def test_rejected_upload_keeps_cors_and_security_headers(monkeypatch):
@@ -84,6 +85,28 @@ def test_stream_error_is_not_replaced_after_headers():
     with pytest.raises(RuntimeError, match="stream failed"):
         asyncio.run(ProductionSafetyMiddleware(downstream)({"type": "http", "headers": []}, receive, send))
     assert len(outgoing) == 1
+
+
+def test_interrupted_large_upload_stops_before_spooling():
+    incoming = iter([{"type": "http.request", "body": b"a" * (1024 * 1024 + 1), "more_body": True},
+                     {"type": "http.disconnect"}])
+    async def receive():
+        return next(incoming)
+    async def unexpected(*_):
+        pytest.fail("Disconnected upload reached the multipart parser or sent a response")
+    asyncio.run(ProductionSafetyMiddleware(unexpected)({"type": "http", "headers": []}, receive, unexpected))
+
+
+def test_operator_can_trace_an_incident_without_logging_capability_or_body(caplog):
+    app = create_app()
+    caplog.set_level("INFO", logger="uvicorn.error")
+    with TestClient(app) as client:
+        response = client.post("/growth/public/passport/private-link/reviews?tracking=private-query",
+                               json={"comments": "private-answer"})
+    audit = [record.getMessage() for record in caplog.records if record.name == "uvicorn.error"]
+    entry = next(line for line in audit if response.headers["x-request-id"] in line)
+    assert "/public/passport/{token}/reviews" in entry and "status=401" in entry
+    assert all(secret not in entry for secret in ("private-link", "private-query", "private-answer"))
 
 
 def test_health_and_unauthorized_responses_are_not_cached():

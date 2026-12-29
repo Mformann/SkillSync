@@ -1,7 +1,4 @@
-"""Read-only imports from official public Greenhouse and Lever job APIs.
-
-Never fetch an arbitrary user-provided URL, follow redirects, or scrape a board.
-"""
+"""Read public job details from supported sources, using validated listing IDs."""
 import html
 import json
 import os
@@ -74,7 +71,7 @@ def job_locator(url: str) -> tuple[str, str, str, bool]:
                 return "greenhouse", board, job, False
     except (ValueError, IndexError):
         pass
-    raise ValueError("Use a public Greenhouse or Lever job link. For other sites, paste the description manually.")
+    raise ValueError("Preview a Greenhouse or Lever listing. For other sites, enter your own details and save the source link.")
 
 
 def fetch_json(url: str):

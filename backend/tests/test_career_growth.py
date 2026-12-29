@@ -28,7 +28,7 @@ def environment():
         with factory() as db:
             yield db
     app.dependency_overrides[get_session] = database
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=identity["id"])
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(adult_beta=True, id=identity["id"])
     yield TestClient(app), factory, identity
     engine.dispose()
 
@@ -219,6 +219,19 @@ def test_job_locator_uses_supported_official_hosts(url, expected):
     assert job_locator(url) == expected
 
 
+def test_linkedin_is_manual_and_saved_to_target_jobs(environment, monkeypatch):
+    client, _, _ = environment
+    url = "https://www.linkedin.com/jobs/view/4501340614/"
+    monkeypatch.setattr("app.services.job_discovery_service.httpx.Client", lambda **kw: pytest.fail("Unexpected network access"))
+    assert client.post("/growth/jobs/preview", json={"url": url}).status_code == 422
+    payload = {"url": url, "title": "Engineer", "company": "Example", "description": "Build accessible web applications and maintain reliable APIs for candidates."}
+    saved = client.post("/growth/jobs/save", json=payload)
+    saved.raise_for_status()
+    wid = saved.json()["workspace_id"]
+    assert client.get(f"/workspaces/{wid}").json()["description"] == payload["description"]
+    assert client.post("/growth/jobs/save", json=payload).json()["already_saved"]
+
+
 def test_job_import_preview_safe_and_manual_save_deduplicates(environment, monkeypatch):
     client, _, identity = environment
     calls = []
@@ -282,8 +295,41 @@ def test_interview_contextual_turn_is_saved_without_fake_scores(environment, mon
     assert client.post(path, json=payload).status_code == 409
     saved = client.get(f"/career/workspaces/{wid}").json()["sessions"][0]
     assert saved["answers"][payload["question_id"]] == payload["answer"]
+    # The locally generated follow-up quotes the private answer. Even this
+    # indirect copy must be absent when coaching is later enabled.
+    import json
+    import httpx
+    sent = []
+    def provider(url, **kwargs):
+        sent.append(json.loads(kwargs["json"]["messages"][-1]["content"]))
+        return httpx.Response(503, request=httpx.Request("POST", url))
+    monkeypatch.setenv("GROQ_API_KEY", "synthetic-test-only")
+    monkeypatch.setattr("app.services.growth_service.httpx.post", provider)
+    next_answer = "I would compare the measurements against the agreed baseline."
+    client.post(path, json={"question_id": result.json()["follow_up"]["id"], "answer": next_answer, "ai_consent": True}).raise_for_status()
+    assert sent == [{"role": "Frontend engineer", "question": "Explain your decision and how you would demonstrate its result.", "answer": next_answer}]
     identity["id"] = "candidate-b"
     assert client.post(path, json=payload).status_code == 404
+
+
+def test_verified_closure_steps_are_user_scoped_and_retryable(environment):
+    from scripts.close_beta_account import revoke_links, purge_application_data
+    client, factory, identity = environment
+    share, _ = create_passport(client, factory)
+    public = "/growth/public/passport/" + share["path"].split("/")[-1]
+    closed_id = identity["id"]
+    identity["id"] = "other-candidate"
+    other = workspace(client)
+    with factory() as db:
+        revoke_links(db, closed_id)
+    assert client.get(public).status_code == 404
+    # Resume the case in a new session and repeat after an interrupted confirmation.
+    for _ in range(2):
+        with factory() as db:
+            purge_application_data(db, closed_id)
+            assert db.query(models.TargetJob).filter_by(user_id=closed_id).count() == 0
+            assert db.query(gm.PassportShare).filter_by(user_id=closed_id).count() == 0
+    client.get(f"/workspaces/{other}").raise_for_status()
 
 
 def test_deleting_workspace_cleans_contacts_reminders_and_shared_evidence(environment):
@@ -347,11 +393,11 @@ def test_interview_provider_requires_consent_and_validates_output(monkeypatch):
         called.append(kwargs)
         return httpx.Response(200, request=httpx.Request("POST", url), json={"choices": [{"message": {"content": '{"relevance":80,"reasoning":70,"evidence":60,"feedback":["Explain your trade-offs."],"follow_up":"How did you validate that design decision?"}'}}]})
     monkeypatch.setattr("app.services.growth_service.httpx.post", post)
-    assert interview_feedback("Question", "Answer", "Role", [], False)["overall"] is None and not called
-    result = interview_feedback("Question", "Answer", "Role", [], True)
+    assert interview_feedback("Question", "Answer", "Role", False)["overall"] is None and not called
+    result = interview_feedback("Question", "Answer", "Role", True)
     assert result["mode"] == "ai_coaching" and result["overall"] == 70 and len(called) == 1
     monkeypatch.setattr("app.services.growth_service.httpx.post", lambda *a, **kw: httpx.Response(200, request=httpx.Request("POST", "https://test.example"), json={"choices": [{"message": {"content": '{"relevance":999}'}}]}))
-    assert interview_feedback("Question", "Answer", "Role", [], True)["mode"] == "guided_practice"
+    assert interview_feedback("Question", "Answer", "Role", True)["mode"] == "guided_practice"
 
 
 @pytest.mark.parametrize("body", [{"choices": []}, {"choices": [{}]}, {"choices": None}])
@@ -367,5 +413,5 @@ def test_malformed_interview_provider_response_preserves_guided_practice(monkeyp
         return httpx.Response(200, request=httpx.Request("POST", url), json=body)
 
     monkeypatch.setattr("app.services.growth_service.httpx.post", post)
-    assert interview_feedback("Question", "An answer for interview practice", "Role", [], True)["mode"] == "guided_practice"
+    assert interview_feedback("Question", "An answer for interview practice", "Role", True)["mode"] == "guided_practice"
     assert calls[0]["json"]["model"] == "openai/gpt-oss-20b"

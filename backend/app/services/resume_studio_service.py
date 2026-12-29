@@ -3,10 +3,6 @@ from __future__ import annotations
 import re
 from io import BytesIO
 
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Inches, Pt
-
 SUPPORTED_STATUSES = {"strong_match", "partial_match", "transferable", "poorly_demonstrated"}
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 PHONE_RE = re.compile(r"(?:\+?\d[\d ().-]{7,}\d)")
@@ -81,7 +77,8 @@ def claim_warnings(content: dict, source_map: dict, fallback: bool = False) -> l
             "message": f"Confirm manually added skills: {', '.join(added[:6])}.",
         })
     for item in content.get("evidence", []):
-        source = source_map.get(item.get("id", ""), {}).get("quote", "")
+        entry = source_map.get(item.get("id", ""))
+        source = entry.get("quote", "") if isinstance(entry, dict) else ""
         new_numbers = set(NUMBER_RE.findall(item.get("text", ""))) - set(NUMBER_RE.findall(source))
         if new_numbers:
             warnings.append({
@@ -98,6 +95,10 @@ def claim_warnings(content: dict, source_map: dict, fallback: bool = False) -> l
 
 
 def export_docx(content: dict, template: str) -> BytesIO:
+    from docx import Document
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.shared import Inches, Pt
+
     document = Document()
     section = document.sections[0]
     section.top_margin = section.bottom_margin = Inches(0.65)

@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./auth-provider";
 
+import { BetaEligibility } from "./components/beta-eligibility";
+import { hasBetaDeclaration } from "../lib/beta-eligibility";
+
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const { session, loading, error, passwordRecovery } = useAuth();
   const location = useLocation();
@@ -22,5 +25,6 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
   if (!session) {
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
   }
+  if (location.pathname.replace(/\/$/, "") !== "/privacy" && !hasBetaDeclaration(session)) return <BetaEligibility />;
   return children;
 }

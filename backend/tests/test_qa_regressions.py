@@ -39,7 +39,7 @@ def env(monkeypatch):
         with factory() as db:
             yield db
     app.dependency_overrides[get_session] = database
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id=identity["id"])
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(adult_beta=True, id=identity["id"])
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, factory, identity
     engine.dispose()
@@ -188,3 +188,46 @@ def test_gap_report_uses_target_job_requirements(env):
     assert report.status_code == 200, report.text
     gaps = {item["skill"].casefold() for item in report.json()["gapAnalysis"]}
     assert gaps == {"docker"}, f"The target requires Python and Docker, but gap report returned {sorted(gaps)}"
+
+
+def test_studio_save_and_legacy_version_recovery(env):
+    client, factory, _ = env
+    aid = upload(client).json()["analysis_id"]
+    client.post(f"/resume/analysis/{aid}/run").raise_for_status()
+    versions = f"/resume-studio/analyses/{aid}/versions"
+    draft = client.post(versions, json={}).json()
+    url = f"/resume-studio/versions/{draft['id']}"
+    update = {key: draft[key] for key in ("name", "template", "content")}
+    assert client.patch(url, json={**update, "content": {"summary": "Incomplete"}}).status_code == 422
+    assert client.get(versions).json()[0]["content"] == draft["content"]
+    update["content"]["summary"] = "Edited summary"
+    saved = client.patch(url, json=update)
+    saved.raise_for_status()
+    assert "limited_analysis" in {w["code"] for w in saved.json()["warnings"]}
+    legacy = {"headline": "My original headline", "basics": {"name": "Alex"}}
+    with factory.begin() as db:
+        db.get(models.ResumeVersion, draft["id"]).content = legacy
+    repaired = client.get(versions).json()[0]
+    assert repaired["content"]["headline"] == legacy["headline"]
+    assert repaired["content"]["basics"]["name"] == "Alex"
+    assert repaired["content"]["basics"]["links"] == []
+    assert repaired["content"]["evidence"] == []
+    assert "incomplete_draft" in {w["code"] for w in repaired["warnings"]}
+    assert client.get(url + "/docx").status_code == 409
+    with factory() as db:
+        assert db.get(models.ResumeVersion, draft["id"]).content == legacy
+    client.patch(url, json={**update, "content": repaired["content"]}).raise_for_status()
+    assert client.get(url + "/docx").content.startswith(b"PK")
+
+
+def test_application_funnel_remembers_reached_stage_per_owned_job(env):
+    client, _, identity = env
+    for sequence in (["applied", "interviewing", "rejected"], ["applied", "withdrawn"], ["preparing"]):
+        wid = client.post("/workspaces", json={"title": "Engineer", "description": JD}).json()["id"]
+        for stage in sequence:
+            client.put(f"/career/workspaces/{wid}/application", json={"status": stage}).raise_for_status()
+    result = client.get("/product/analytics").json()
+    assert result["stages"] == {"applied": 2, "screening": 1, "interviewing": 1, "offer": 0}
+    assert result["interview_rate"] == 50
+    identity["id"] = "qa-user-b"
+    assert client.get("/product/analytics").json()["unique_applications"] == 0

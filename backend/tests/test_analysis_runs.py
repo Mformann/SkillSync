@@ -54,7 +54,7 @@ def environment(request, tmp_path, monkeypatch):
         with factory() as db:
             yield db
     def identity(x_test_user: str = Header(default="candidate-a")):
-        return AuthenticatedUser(id=x_test_user, email="synthetic@example.com")
+        return AuthenticatedUser(adult_beta=True, id=x_test_user, email="synthetic@example.com")
     app.dependency_overrides[get_session] = sessions
     app.dependency_overrides[get_current_user] = identity
     with factory() as db:

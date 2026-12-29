@@ -17,9 +17,9 @@ opens the follow-up inbox. Target Jobs also links directly to job capture.
    dates may exceed the requested deadline; effort is never silently compressed.
    Use rescheduling after changing availability or missing sessions. Saved
    session suggestions are a snapshot; reschedule after updating progress.
-3. **Job capture** previews public Greenhouse and Lever links through their
-   official read-only APIs. Users review/edit before saving. Unsupported sites
-   use a manual description form, not scraping. Saved links are deduplicated per
+3. **Job capture** reads Greenhouse and Lever listings through their official
+   APIs. Users review details before saving. LinkedIn and other sites use a
+   source link and user-entered job details. Saved links are deduplicated per
    user. Resume uploads reuse the saved workspace. A browser extension and
    application autofill are not included.
 4. **Conversational text interviews** save answers and generate contextual

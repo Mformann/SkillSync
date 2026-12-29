@@ -21,8 +21,7 @@ class ProductionSafetyMiddleware:
             return
 
         headers = Headers(scope=scope)
-        supplied_id = headers.get("X-Request-ID", "")
-        request_id = supplied_id if 0 < len(supplied_id) <= 128 and supplied_id.isprintable() else str(uuid.uuid4())
+        request_id = str(uuid.uuid4())
         max_bytes = max(1, int(os.getenv("MAX_REQUEST_BYTES", str(12 * 1024 * 1024))))
         response_started = False
 
@@ -31,6 +30,11 @@ class ProductionSafetyMiddleware:
             if message["type"] == "http.response.start":
                 response_started = True
                 response_headers = MutableHeaders(scope=message)
+                # Route templates hide passport tokens and other path parameters.
+                logging.getLogger("uvicorn.error").info(
+                    "request_id=%s route=%s status=%d", request_id,
+                    getattr(scope.get("route"), "path", "unmatched"), message["status"],
+                )
                 # API responses include private resumes, tokens and capability links.
                 response_headers["Cache-Control"] = "no-store"
                 response_headers["X-Request-ID"] = request_id

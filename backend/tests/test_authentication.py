@@ -209,6 +209,10 @@ def test_all_application_endpoints_require_bearer():
 
 
 def test_protected_skill_gap_still_works(signing):
-    response = TestClient(create_app()).post("/analysis/skill-gap-analysis", json={"skills": ["React"], "job_requirements": ["React", "Python"]}, headers={"Authorization": f"Bearer {signing(claims())}"})
+    client = TestClient(create_app())
+    data = {"skills": ["React"], "job_requirements": ["React", "Python"]}
+    assert client.post("/analysis/skill-gap-analysis", json=data, headers={"Authorization": f"Bearer {signing(claims())}"}).status_code == 403
+    token = signing(claims(user_metadata={"adult_beta_terms": "2026-12-22"}))
+    response = client.post("/analysis/skill-gap-analysis", json=data, headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     assert response.json()["missing_skills"] == ["Python"]

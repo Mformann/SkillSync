@@ -94,7 +94,12 @@ describe("login and signup", () => {
     fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "Candidate" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "candidate@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-strong-password" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create Account" }));
+    const submit = screen.getByRole("button", { name: "Create Account" });
+    fireEvent.click(submit);
+    expect(mocks.signUp).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    fireEvent.click(submit);
+    expect(mocks.signUp.mock.calls[0][0].options.data.adult_beta_terms).toBe("2026-12-22");
     if (nextSession) expect((await screen.findByTestId("location")).textContent).toBe("/dashboard");
     else expect((await screen.findByRole("status")).textContent).toContain("Check your inbox");
     expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/login`);

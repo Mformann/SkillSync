@@ -12,6 +12,9 @@ function response(config: InternalAxiosRequestConfig, status = 200) {
 function rejected(config: InternalAxiosRequestConfig, status: number) {
   return Promise.reject(new AxiosError("Request rejected", "ERR_BAD_REQUEST", config, undefined, response(config, status)));
 }
+function timedOut(config: InternalAxiosRequestConfig) {
+  return Promise.reject(new AxiosError("Request timed out", "ECONNABORTED", config));
+}
 beforeEach(() => {
   vi.resetAllMocks();
   auth.getSession.mockResolvedValue({ data: { session: oldSession } });
@@ -73,5 +76,16 @@ describe("authenticated API requests", () => {
     await expect(api.get("/auth/me", { adapter })).rejects.toBeInstanceOf(AxiosError);
     expect(adapter).toHaveBeenCalledOnce();
     expect(auth.signOut).not.toHaveBeenCalled();
+  });
+  it("retries a timed-out GET once for a sleeping free-tier API", async () => {
+    let attempts = 0;
+    const adapter = vi.fn<AxiosAdapter>(async config => attempts++ === 0 ? timedOut(config) : response(config));
+    await api.get("/dashboard/summary", { adapter });
+    expect(adapter).toHaveBeenCalledTimes(2);
+  });
+  it("never retries a timed-out mutation", async () => {
+    const adapter = vi.fn<AxiosAdapter>(async config => timedOut(config));
+    await expect(api.post("/resume/upload", {}, { adapter })).rejects.toBeInstanceOf(AxiosError);
+    expect(adapter).toHaveBeenCalledOnce();
   });
 });

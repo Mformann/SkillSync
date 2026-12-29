@@ -1,22 +1,5 @@
 import axios from "axios";
-import {
-  AlertCircle,
-  ArrowLeft,
-  BookOpen,
-  CalendarDays,
-  CheckCircle2,
-  Clock3,
-  Code2,
-  ExternalLink,
-  FileCheck2,
-  ListChecks,
-  Loader2,
-  Play,
-  RefreshCw,
-  Route,
-  Target,
-  Youtube,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, BookOpen, CheckCircle2, ExternalLink, FileCheck2, Loader2, Play, RefreshCw, Target } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -78,19 +61,16 @@ type Plan = {
   tasks: Task[];
 };
 
+const fieldClass =
+  "min-h-11 w-full rounded-lg border border-border bg-input-background px-3.5 py-2 text-sm text-foreground focus:border-foreground focus:outline-none focus:ring-2 focus:ring-ring/20";
+
 function dateAfter(days: number) {
   const date = new Date();
   date.setDate(date.getDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
-function TaskCard({
-  task,
-  onUpdated,
-}: {
-  task: Task;
-  onUpdated: (plan: Plan) => void;
-}) {
+function TaskCard({ task, onUpdated }: { task: Task; onUpdated: (plan: Plan) => void }) {
   const [evidence, setEvidence] = useState(task.evidence_url || "");
   const [reflection, setReflection] = useState(task.reflection || "");
   const [saving, setSaving] = useState(false);
@@ -99,9 +79,8 @@ function TaskCard({
 
   const youtubeVideos: YouTubeResource[] = task.resource?.youtube || [];
   const practical: PracticalTest | undefined = task.practical_test || task.resource?.practical_test;
-  const checklist: string[] = practical?.checklist || (
-    task.assessment_criteria ? task.assessment_criteria.split(" | ") : []
-  );
+  const checklist: string[] =
+    practical?.checklist || (task.assessment_criteria ? task.assessment_criteria.split(" | ") : []);
 
   const toggleCheck = (index: number) => {
     setChecklistState((prev) => ({ ...prev, [index]: !prev[index] }));
@@ -122,119 +101,106 @@ function TaskCard({
   };
 
   return (
-    <article className={`rounded-2xl border bg-card p-5 sm:p-6 transition-all ${task.status === "completed" ? "border-green-500/30" : "border-border shadow-sm"}`}>
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+    <article className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div className="flex gap-3">
-          <div className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${task.status === "completed" ? "bg-green-500/10 text-green-600 dark:text-green-400" : "bg-primary/10 text-primary"}`}>
-            {task.status === "completed" ? <CheckCircle2 className="size-5" /> : <span className="font-semibold">{task.order_index}</span>}
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-semibold text-foreground">
+            {task.status === "completed" ? <CheckCircle2 className="size-4 text-emerald-600" /> : task.order_index}
           </div>
           <div>
-            <h3 className="text-lg font-medium tracking-tight">{task.title}</h3>
-            <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <span className="rounded-full bg-secondary px-2.5 py-1">{task.estimated_hours} hours</span>
-              <span className="rounded-full bg-secondary px-2.5 py-1">Due {new Date(`${task.due_date}T00:00:00`).toLocaleDateString()}</span>
-              <span className="rounded-full bg-secondary px-2.5 py-1">Priority {task.priority_score}</span>
-            </div>
+            <h3 className="text-base font-semibold text-foreground">{task.title}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {task.estimated_hours} hours · Due {new Date(`${task.due_date}T00:00:00`).toLocaleDateString()} · Priority{" "}
+              {task.priority_score}
+            </p>
           </div>
         </div>
-        <span className="text-sm font-semibold tabular-nums text-primary">{task.progress}%</span>
+        <span className="shrink-0 rounded-md bg-muted px-2.5 py-1 text-xs font-semibold tabular-nums text-foreground">
+          {task.progress}%
+        </span>
       </div>
 
-      {/* Progress Bar */}
-      <div className="mt-5 h-2 overflow-hidden rounded-full bg-secondary" aria-label={`${task.skill} progress: ${task.progress}%`}>
-        <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${task.progress}%` }} />
+      <div
+        className="mt-4 h-2 overflow-hidden rounded-full bg-muted"
+        aria-label={`${task.skill} progress: ${task.progress}%`}
+      >
+        <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${task.progress}%` }} />
       </div>
 
       {task.prerequisites.length > 0 && (
-        <p className="mt-4 text-xs text-muted-foreground">
+        <p className="mt-3 text-xs text-muted-foreground">
           <strong className="text-foreground">Prerequisites:</strong> {task.prerequisites.join(", ")}
         </p>
       )}
 
       <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{task.objective}</p>
 
-      {/* YouTube Video Tutorials */}
       {youtubeVideos.length > 0 && (
-        <div className="mt-5 rounded-xl border border-red-500/20 bg-red-500/5 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-red-700 dark:text-red-400">
-            <Youtube className="size-4" /> Recommended YouTube Tutorials
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 rounded-xl bg-muted p-4">
+          <p className="text-xs font-semibold text-foreground">Recommended video tutorials</p>
+          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
             {youtubeVideos.map((video, idx) => (
               <a
                 key={idx}
                 href={video.url}
                 target="_blank"
                 rel="noreferrer"
-                className="group flex flex-col justify-between rounded-lg border border-border bg-card p-3 transition-all hover:border-red-500/40 hover:shadow-sm"
+                className="flex flex-col justify-between rounded-lg border border-border bg-card p-3 transition-colors hover:bg-accent"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:text-red-400">
-                      <Play className="size-2.5 fill-current" /> {video.channel}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                      <Play className="size-3" /> {video.channel}
                     </span>
-                    {video.duration && (
-                      <span className="text-[10px] text-muted-foreground">{video.duration}</span>
-                    )}
+                    {video.duration && <span>{video.duration}</span>}
                   </div>
-                  <p className="mt-2 text-xs font-medium text-foreground line-clamp-2 transition-colors group-hover:text-red-600 dark:group-hover:text-red-400">
-                    {video.title}
-                  </p>
+                  <p className="mt-1.5 line-clamp-2 text-xs font-medium text-foreground">{video.title}</p>
                 </div>
-                <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-primary">
-                  Watch Video <ExternalLink className="size-3" />
-                </div>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                  Watch video <ExternalLink className="size-3" />
+                </span>
               </a>
             ))}
           </div>
         </div>
       )}
 
-      {/* Practical Skill Tests & Project Challenges */}
-      <div className="mt-5 space-y-3">
-        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-            <Code2 className="size-4" /> 1. Micro-Challenge (1–2 hrs)
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-foreground">
+      <div className="mt-4 space-y-3">
+        <div className="rounded-xl bg-muted p-4">
+          <p className="text-xs font-semibold text-foreground">Micro-challenge</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {practical?.micro_challenge || "Build a focused prototype or test script demonstrating foundational concepts."}
           </p>
         </div>
 
-        <div className="rounded-xl border border-border bg-muted/40 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <Target className="size-4" /> 2. Portfolio Project Deliverable
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-foreground">
+        <div className="rounded-xl bg-muted p-4">
+          <p className="text-xs font-semibold text-foreground">Portfolio deliverable</p>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
             {practical?.project_deliverable || task.project_brief}
           </p>
         </div>
 
-        {/* Interactive Verification Checklist */}
         {checklist.length > 0 && (
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                <ListChecks className="size-4" /> 3. Practical Verification Checklist
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {Object.values(checklistState).filter(Boolean).length}/{checklist.length} Passed
+              <p className="text-xs font-semibold text-foreground">Verification checklist</p>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {Object.values(checklistState).filter(Boolean).length}/{checklist.length} passed
               </span>
             </div>
-            <div className="mt-3 space-y-2">
+            <div className="mt-2.5 space-y-1.5">
               {checklist.map((item, idx) => (
                 <label
                   key={idx}
-                  className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 text-xs leading-relaxed transition-colors hover:bg-muted"
+                  className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 text-xs leading-relaxed hover:bg-muted"
                 >
                   <input
                     type="checkbox"
                     checked={Boolean(checklistState[idx])}
                     onChange={() => toggleCheck(idx)}
-                    className="mt-0.5 size-4 rounded border-border text-primary focus:ring-primary"
+                    className="mt-0.5 size-4 accent-foreground"
                   />
-                  <span className={checklistState[idx] ? "line-through text-muted-foreground" : "text-foreground"}>
+                  <span className={checklistState[idx] ? "text-muted-foreground line-through" : "text-foreground"}>
                     {item}
                   </span>
                 </label>
@@ -244,61 +210,64 @@ function TaskCard({
         )}
       </div>
 
-      {/* Official Documentation Link */}
       {task.resource?.url && (
         <a
           href={task.resource.url}
           target="_blank"
           rel="noreferrer"
-          className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm hover:bg-accent"
+          className="button-press mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-accent"
         >
-          <BookOpen className="size-4" /> {task.resource.title}
-          <span className="text-muted-foreground">· Free Official Docs</span>
+          <BookOpen className="size-3.5" /> {task.resource.title} · Free official docs
           <ExternalLink className="size-3" />
         </a>
       )}
 
-      {/* Progress & Evidence Controls */}
       {task.status !== "completed" && (
-        <div className="mt-5 border-t border-border pt-5">
+        <div className="mt-5 border-t border-border pt-4">
           <button
             onClick={() => update({ progress: Math.min(90, task.progress + 25) })}
             disabled={saving || task.progress >= 90}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm hover:bg-accent disabled:opacity-50"
+            className="button-press inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-accent disabled:opacity-50"
           >
             {saving ? <Loader2 className="size-4 animate-spin" /> : <Target className="size-4" />}
             Record study progress (+25%)
           </button>
 
-          <details className="mt-4 rounded-xl border border-border p-4">
-            <summary className="cursor-pointer font-medium text-sm">Submit project evidence to validate completion</summary>
-            <div className="mt-4 space-y-4">
+          <details className="mt-3 rounded-xl border border-border p-4">
+            <summary className="cursor-pointer text-sm font-medium text-foreground">
+              Submit project evidence to validate completion
+            </summary>
+            <div className="mt-4 space-y-3">
               <div>
-                <label htmlFor={`evidence-${task.id}`} className="mb-2 block text-sm">Evidence URL (GitHub repository or live demo)</label>
+                <label htmlFor={`evidence-${task.id}`} className="mb-1.5 block text-sm font-medium text-foreground">
+                  Evidence URL (GitHub repository or live demo)
+                </label>
                 <input
                   id={`evidence-${task.id}`}
                   type="url"
                   value={evidence}
                   onChange={(event) => setEvidence(event.target.value)}
                   placeholder="https://github.com/your-username/project"
-                  className="min-h-11 w-full rounded-lg border border-input bg-input-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className={fieldClass}
                 />
               </div>
               <div>
-                <label htmlFor={`reflection-${task.id}`} className="mb-2 block text-sm">What did you build or demonstrate?</label>
+                <label htmlFor={`reflection-${task.id}`} className="mb-1.5 block text-sm font-medium text-foreground">
+                  What did you build or demonstrate?
+                </label>
                 <textarea
                   id={`reflection-${task.id}`}
                   value={reflection}
                   onChange={(event) => setReflection(event.target.value)}
                   rows={3}
-                  placeholder="Describe the outcome, what challenges you solved, and what you can now explain in an interview…"
-                  className="w-full rounded-lg border border-input bg-input-background p-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  placeholder="Describe the outcome, what challenges you solved, and what you can explain in an interview…"
+                  className={`${fieldClass} min-h-24 py-2.5`}
                 />
               </div>
               <button
                 onClick={() => update({ progress: 100, evidence_url: evidence, reflection })}
                 disabled={saving}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm text-primary-foreground disabled:opacity-60"
+                className="button-press inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-60"
               >
                 <FileCheck2 className="size-4" /> Validate completion (100%)
               </button>
@@ -306,7 +275,11 @@ function TaskCard({
           </details>
         </div>
       )}
-      {error && <p className="mt-3 text-sm text-destructive" role="alert">{error}</p>}
+      {error && (
+        <p className="mt-3 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
     </article>
   );
 }
@@ -315,7 +288,7 @@ export function RoadmapPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const analysisId = id && id !== "latest" ? Number(id) : null;
-  const [resolvedAnalysisId, setResolvedAnalysisId] = useState<number | null>(analysisId);
+  const [resolvedAnalysisId, setResolvedAnalysisId] = useState<number | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -326,10 +299,9 @@ export function RoadmapPage() {
 
   useEffect(() => {
     setLoading(true);
-    const endpoint = analysisId
-      ? `/learning/plans/by-analysis/${analysisId}`
-      : "/learning/plans/latest";
-    api.get<Plan>(endpoint)
+    const endpoint = analysisId ? `/learning/plans/by-analysis/${analysisId}` : "/learning/plans/latest";
+    api
+      .get<Plan>(endpoint)
       .then((response) => {
         setPlan(response.data);
         setResolvedAnalysisId(response.data.analysis_id);
@@ -338,17 +310,12 @@ export function RoadmapPage() {
         if (!axios.isAxiosError(requestError) || requestError.response?.status !== 404) {
           setError("The learning plan could not be loaded.");
         } else {
-          // If no plan yet, try to discover the user's latest analysis to configure a plan
           try {
-            const latestAnalysis = await api.get<{ analysis_id: number }>("/resume/analysis/latest/explainable");
-            if (latestAnalysis.data?.analysis_id) {
-              setResolvedAnalysisId(latestAnalysis.data.analysis_id);
-              setError("");
-            }
+            const analysis = await api.get<{ analysis_id: number }>(`/resume/analysis/${analysisId ?? "latest"}/explainable`);
+            setResolvedAnalysisId(analysis.data.analysis_id);
+            setError("");
           } catch {
-            if (!analysisId) {
-              setError("Open a completed job analysis to create your first learning plan.");
-            }
+            setError(analysisId ? "This analysis could not be opened." : "Open a completed job analysis to create your first learning plan.");
           }
         }
       })
@@ -357,7 +324,7 @@ export function RoadmapPage() {
 
   const createPlan = async (event: FormEvent) => {
     event.preventDefault();
-    const targetAnalysisId = analysisId || resolvedAnalysisId;
+    const targetAnalysisId = resolvedAnalysisId;
     if (!targetAnalysisId) {
       setError("Please create or select a target-job analysis first.");
       return;
@@ -381,55 +348,99 @@ export function RoadmapPage() {
   };
 
   if (loading) {
-    return <div className="flex min-h-[70vh] items-center justify-center"><Loader2 className="size-8 animate-spin text-primary" /></div>;
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center">
+        <Loader2 className="size-7 animate-spin text-foreground" />
+      </div>
+    );
   }
 
   if (!plan) {
-    const targetAnalysisId = analysisId || resolvedAnalysisId;
+    const targetAnalysisId = resolvedAnalysisId;
     if (!targetAnalysisId) {
       return (
         <main className="flex min-h-[65vh] items-center justify-center px-4 text-center">
           <div className="max-w-md">
-            <Route className="mx-auto size-12 text-primary" />
-            <h1 className="mt-4 text-2xl font-semibold">No learning roadmap yet</h1>
-            <p className="mt-2 text-muted-foreground">{error || "Upload a resume and job description to generate your personalized learning plan."}</p>
-            <Link to="/upload" className="mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-primary-foreground">
-              Create target job & analysis
+            <h1 className="text-2xl font-semibold">No learning roadmap yet</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {error || "Upload a resume and job description to generate your personalized learning plan."}
+            </p>
+            <Link
+              to="/upload"
+              className="button-press mt-6 inline-flex min-h-11 items-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground"
+            >
+              Create target job &amp; analysis
             </Link>
           </div>
         </main>
       );
     }
     return (
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <button onClick={() => navigate(-1)} className="mb-5 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
+        <button
+          onClick={() => navigate(-1)}
+          className="mb-4 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="size-4" /> Back
         </button>
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10"><Route className="size-6 text-primary" /></div>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight">Plan your shortest useful path</h1>
-          <p className="mt-3 text-muted-foreground">
+        <section className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+          <h1 className="text-2xl font-semibold tracking-tight">Plan your shortest useful path</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             SkillSync prioritizes job-critical gaps, respects prerequisites, and fits work into your available time.
           </p>
-          <form onSubmit={createPlan} className="mt-8 grid gap-5 sm:grid-cols-2">
+          <form onSubmit={createPlan} className="mt-6 grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="hours" className="mb-2 block text-sm font-medium">Hours available each week</label>
-              <input id="hours" type="number" min={1} max={40} value={hours} onChange={(event) => setHours(Number(event.target.value))} className="min-h-11 w-full rounded-lg border border-input bg-input-background px-3" />
+              <label htmlFor="hours" className="mb-1.5 block text-sm font-medium">
+                Hours available each week
+              </label>
+              <input
+                id="hours"
+                type="number"
+                min={1}
+                max={40}
+                value={hours}
+                onChange={(event) => setHours(Number(event.target.value))}
+                className={fieldClass}
+              />
             </div>
             <div>
-              <label htmlFor="target-date" className="mb-2 block text-sm font-medium">Target application date</label>
-              <input id="target-date" type="date" min={dateAfter(1)} max={dateAfter(365)} value={targetDate} onChange={(event) => setTargetDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-input bg-input-background px-3" />
+              <label htmlFor="target-date" className="mb-1.5 block text-sm font-medium">
+                Target application date
+              </label>
+              <input
+                id="target-date"
+                type="date"
+                min={dateAfter(1)}
+                max={dateAfter(365)}
+                value={targetDate}
+                onChange={(event) => setTargetDate(event.target.value)}
+                className={fieldClass}
+              />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="level" className="mb-2 block text-sm font-medium">Current experience level</label>
-              <select id="level" value={level} onChange={(event) => setLevel(event.target.value)} className="min-h-11 w-full rounded-lg border border-input bg-input-background px-3">
+              <label htmlFor="level" className="mb-1.5 block text-sm font-medium">
+                Current experience level
+              </label>
+              <select
+                id="level"
+                value={level}
+                onChange={(event) => setLevel(event.target.value)}
+                className={fieldClass}
+              >
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
                 <option value="advanced">Advanced</option>
               </select>
             </div>
-            {error && <p className="sm:col-span-2 text-sm text-destructive" role="alert">{error}</p>}
-            <button disabled={creating} className="sm:col-span-2 inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground disabled:opacity-60">
+            {error && (
+              <p className="text-sm text-destructive sm:col-span-2" role="alert">
+                {error}
+              </p>
+            )}
+            <button
+              disabled={creating}
+              className="button-press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-primary-foreground disabled:opacity-60 sm:col-span-2"
+            >
               {creating && <Loader2 className="size-4 animate-spin" />} Generate learning plan
             </button>
           </form>
@@ -440,44 +451,73 @@ export function RoadmapPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <header className="mb-8 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
+      <header className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
-          <Link to={`/analysis/${plan.analysis_id}`} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+          <Link
+            to={`/analysis/${plan.analysis_id}`}
+            className="mb-2 inline-flex min-h-10 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          >
             <ArrowLeft className="size-4" /> View full analysis
           </Link>
-          <h1 className="text-3xl tracking-tight sm:text-4xl font-bold">Learning roadmap</h1>
-          <Link to={`/career/growth?tab=planner&workspace=${plan.workspace_id}`} className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm hover:bg-accent">Open adaptive weekly planner</Link>
-          <p className="mt-2 text-muted-foreground">{plan.readiness} · Target {new Date(`${plan.target_date}T00:00:00`).toLocaleDateString()}</p>
+          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-foreground">Learning plan</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {plan.readiness} · Target {new Date(`${plan.target_date}T00:00:00`).toLocaleDateString()}
+          </p>
         </div>
-        <button onClick={() => setPlan(null)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm hover:bg-accent">
-          <RefreshCw className="size-4" /> Recalculate plan
-        </button>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            to={`/career/growth?tab=planner&workspace=${plan.workspace_id}`}
+            className="button-press inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-accent"
+          >
+            Open adaptive weekly planner
+          </Link>
+          <button
+            onClick={() => setPlan(null)}
+            className="button-press inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-accent"
+          >
+            <RefreshCw className="size-4" /> Recalculate plan
+          </button>
+        </div>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { icon: Target, label: "Overall progress", value: `${plan.overall_progress}%` },
-          { icon: Clock3, label: "Estimated effort", value: `${plan.total_estimated_hours}h` },
-          { icon: CalendarDays, label: "Weekly capacity", value: `${plan.hours_per_week}h` },
-          { icon: CheckCircle2, label: "Tasks completed", value: `${plan.completed_tasks}/${plan.total_tasks}` },
+          { label: "Overall progress", value: `${plan.overall_progress}%` },
+          { label: "Estimated effort", value: `${plan.total_estimated_hours}h` },
+          { label: "Weekly capacity", value: `${plan.hours_per_week}h` },
+          { label: "Tasks completed", value: `${plan.completed_tasks}/${plan.total_tasks}` },
         ].map((item) => (
-          <div key={item.label} className="rounded-xl border border-border bg-card p-5">
-            <item.icon className="size-5 text-primary" />
-            <p className="mt-4 text-sm text-muted-foreground">{item.label}</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{item.value}</p>
+          <div key={item.label} className="rounded-2xl bg-muted p-5">
+            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">{item.value}</p>
           </div>
         ))}
       </section>
 
-      <div className="mt-6 h-3 overflow-hidden rounded-full bg-secondary" aria-label={`Overall learning progress: ${plan.overall_progress}%`}>
-        <div className="h-full bg-primary transition-[width] duration-500" style={{ width: `${plan.overall_progress}%` }} />
+      <div
+        className="mt-5 h-2.5 overflow-hidden rounded-full bg-muted"
+        aria-label={`Overall learning progress: ${plan.overall_progress}%`}
+      >
+        <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${plan.overall_progress}%` }} />
       </div>
 
-      {error && <div className="mt-6 flex gap-2 rounded-xl bg-destructive/10 p-4 text-destructive"><AlertCircle className="size-5" />{error}</div>}
+      {error && (
+        <div className="mt-5 flex gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+          <AlertCircle className="size-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
-      {plan.stale && <p role="status" className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm">This plan is based on an older analysis. Refresh the analysis, then choose Recalculate plan to update it. Completed tasks and evidence are preserved.</p>}
-      <section className="mt-8 space-y-5">
-        {plan.tasks.map((task) => <TaskCard key={task.id} task={task} onUpdated={setPlan} />)}
+      {plan.stale && (
+        <p role="status" className="mt-5 rounded-xl bg-muted p-4 text-sm text-foreground">
+          This plan is based on an older analysis. Refresh the analysis, then choose Recalculate plan to update it. Completed tasks and evidence are preserved.
+        </p>
+      )}
+
+      <section className="mt-6 space-y-5">
+        {plan.tasks.map((task) => (
+          <TaskCard key={task.id} task={task} onUpdated={setPlan} />
+        ))}
       </section>
     </main>
   );
