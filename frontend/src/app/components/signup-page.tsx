@@ -10,6 +10,15 @@ import { BrandLogo } from "./brand-logo";
 import { BetaDeclaration } from "./beta-eligibility";
 import { betaTermsVersion } from "../../lib/beta-eligibility";
 
+function isDuplicateSignup(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  if ("code" in error && error.code) {
+    return error.code === "user_already_exists" || error.code === "email_exists";
+  }
+  // Older Auth responses may only include a message.
+  return "message" in error && error.message === "User already registered";
+}
+
 export function SignupPage() {
   const navigate = useNavigate();
   const [adult, setAdult] = useState(false);
@@ -19,11 +28,14 @@ export function SignupPage() {
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [duplicate, setDuplicate] = useState<{ email: string; message: string } | null>(null);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const emailKey = email.trim().toLowerCase();
+  const duplicateMessage = duplicate?.email === emailKey ? duplicate.message : "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adult) return;
+    if (!adult || isLoading || duplicateMessage) return;
     setIsLoading(true);
     setError("");
 
@@ -42,10 +54,22 @@ export function SignupPage() {
 
       if (signUpError) throw signUpError;
 
-      if (data.session) navigate("/dashboard", { replace: true });
-      else setConfirmationSent(true);
+      if (data.session) {
+        navigate("/dashboard", { replace: true });
+      } else if (data.user?.identities?.length === 0) {
+        // Supabase can mask a repeat signup as a successful response with no identities.
+        setDuplicate({ email: emailKey, message: "This email may already be registered." });
+      } else if (data.user) {
+        setConfirmationSent(true);
+      } else {
+        setError("We couldn't confirm your signup. Please try again.");
+      }
     } catch (err: unknown) {
-      setError(authErrorMessage(err, "We couldn't create your account. Please try again."));
+      if (isDuplicateSignup(err)) {
+        setDuplicate({ email: emailKey, message: "This email is already registered." });
+      } else {
+        setError(authErrorMessage(err, "We couldn't create your account. Please try again."));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -112,13 +136,27 @@ export function SignupPage() {
                   type="email"
                   name="email"
                   autoComplete="email"
+                  aria-invalid={duplicateMessage ? true : undefined}
+                  aria-describedby={duplicateMessage ? "signup-email-error" : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setError("");
+                  }}
                   className="min-h-11 w-full rounded-lg border border-border bg-input-background px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none focus:ring-2 focus:ring-ring/20"
                   placeholder="maya@example.com"
                   required
                   disabled={isLoading}
                 />
+                {duplicateMessage && (
+                  <div id="signup-email-error" className="mt-2">
+                    <AuthFeedback message={duplicateMessage} error />
+                    <div className="flex flex-wrap gap-4 text-sm font-medium underline-offset-4">
+                      <Link to="/login" className="underline">Sign in</Link>
+                      <Link to="/forgot-password" className="underline">Reset password</Link>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -141,7 +179,7 @@ export function SignupPage() {
               <BetaDeclaration checked={adult} onChange={setAdult} />
               <button
                 type="submit"
-                disabled={isLoading || !adult}
+                disabled={isLoading || !adult || Boolean(duplicateMessage)}
                 className="button-press mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isLoading ? (
@@ -157,12 +195,14 @@ export function SignupPage() {
           </>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <span>Already have an account?</span>
-          <Link to="/login" className="font-medium text-foreground hover:underline">
-            Sign in
-          </Link>
-        </div>
+        {!duplicateMessage && (
+          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>Already have an account?</span>
+            <Link to="/login" className="font-medium text-foreground hover:underline">
+              Sign in
+            </Link>
+          </div>
+        )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Link to="/privacy-policy" className="hover:text-foreground">

@@ -88,13 +88,16 @@ describe("login and signup", () => {
     act(() => mocks.listener?.("PASSWORD_RECOVERY", session));
     expect((await screen.findByTestId("location")).textContent).toBe("/reset-password");
   });
-  it.each([null, session])("handles confirmation-required and immediate-session signup (%j)", async nextSession => {
-    mocks.signUp.mockResolvedValue({ data: { session: nextSession }, error: null });
+  function fillSignup() {
     renderPage(<SignupPage />);
     fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "Candidate" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "candidate@example.com" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-strong-password" } });
-    const submit = screen.getByRole("button", { name: "Create Account" });
+    return screen.getByRole("button", { name: "Create Account" }) as HTMLButtonElement;
+  }
+  it.each([null, session])("handles confirmation-required and immediate-session signup (%j)", async nextSession => {
+    mocks.signUp.mockResolvedValue({ data: { session: nextSession, user: { identities: [{ provider: "email" }] } }, error: null });
+    const submit = fillSignup();
     fireEvent.click(submit);
     expect(mocks.signUp).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
@@ -103,6 +106,43 @@ describe("login and signup", () => {
     if (nextSession) expect((await screen.findByTestId("location")).textContent).toBe("/dashboard");
     else expect((await screen.findByRole("status")).textContent).toContain("Check your inbox");
     expect(mocks.signUp.mock.calls[0][0].options.emailRedirectTo).toBe(`${window.location.origin}/login`);
+  });
+  it.each([
+    { data: { session: null, user: { identities: [] } }, error: null },
+    { data: { session: null, user: null }, error: { code: "user_already_exists" } },
+    { data: { session: null, user: null }, error: { code: "email_exists" } },
+    { data: { session: null, user: null }, error: new Error("User already registered") },
+  ])("stops repeat signup and offers account access for %j", async response => {
+    mocks.signUp.mockResolvedValueOnce(response);
+    const submit = fillSignup();
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    fireEvent.click(submit);
+    const feedback = await screen.findByRole("alert");
+    expect(feedback.textContent).toMatch(/already (be )?registered/i);
+    expect(document.activeElement).toBe(feedback);
+    expect(screen.queryByText(/check your inbox/i)).toBeNull();
+    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login");
+    expect(screen.getByRole("link", { name: "Reset password" }).getAttribute("href")).toBe("/forgot-password");
+    const email = screen.getByLabelText("Email");
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(email, { target: { value: "Candidate@Example.com" } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(mocks.signUp).toHaveBeenCalledOnce();
+    fireEvent.change(email, { target: { value: "new@example.com" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submit.disabled).toBe(false);
+    mocks.signUp.mockResolvedValueOnce({ data: { session: null, user: { identities: [{ provider: "email" }] } }, error: null });
+    fireEvent.click(submit);
+    expect((await screen.findByRole("status")).textContent).toContain("new@example.com");
+  });
+  it("keeps signup retryable after an unrelated error", async () => {
+    mocks.signUp.mockResolvedValueOnce({ data: { session: null, user: null }, error: new Error("Rate limit exceeded") });
+    const submit = fillSignup();
+    fireEvent.click(screen.getByRole("checkbox", { name: /18 or older/ }));
+    fireEvent.click(submit);
+    expect((await screen.findByRole("alert")).textContent).toContain("Rate limit exceeded");
+    expect(submit.disabled).toBe(false);
   });
   it("allows showing and hiding the password without submitting", async () => {
     render(<><label htmlFor="password">Password</label><PasswordInput id="password" autoComplete="current-password" /></>);
