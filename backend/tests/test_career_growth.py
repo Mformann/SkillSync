@@ -18,7 +18,8 @@ from app.services.job_discovery_service import job_locator, normalize_job, rank_
 
 
 @pytest.fixture
-def environment():
+def environment(monkeypatch):
+    monkeypatch.setenv("BETA_PASSPORT_USER_IDS", "candidate-a, candidate-b, reviewer-b")
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
@@ -170,6 +171,28 @@ def test_passport_minimizes_data_expires_and_revokes(environment):
     assert client.get(f"/growth/public/passport/{token}").status_code == 404
 
 
+def test_passport_pilot_only_gates_new_publication_and_reviews(environment, monkeypatch):
+    client, factory, identity = environment
+    assert client.get("/growth/passport/access").json() == {"can_publish": True}
+    share, eid = create_passport(client, factory)
+    public = "/growth/public/passport/" + share["path"].split("/")[-1]
+    monkeypatch.delenv("BETA_PASSPORT_USER_IDS")
+    assert client.get("/growth/passport/access").json() == {"can_publish": False}
+    assert client.post("/growth/passport/shares", json={"evidence_ids": [eid], "sharing_consent": True}).status_code == 403
+    assert len(client.get("/growth/passport/shares").json()) == 1
+    assert client.get(public).status_code == 200
+    identity["id"] = "reviewer-b"
+    monkeypatch.setenv("BETA_PASSPORT_USER_IDS", "reviewer-b2, *, ,")
+    payload = {"evidence_id": eid, "reviewer_name": "Reviewer", "relationship": "Teammate",
+               "clarity": 4, "relevance": 4, "reproducibility": 3,
+               "comments": "I reviewed the demo and its setup instructions.", "reviewed_evidence": True}
+    assert client.post(public + "/reviews", json=payload).status_code == 403
+    assert client.get(public).json()["reviews"] == []
+    identity["id"] = "candidate-a"
+    assert client.delete(f"/growth/passport/shares/{share['id']}").status_code == 204
+    assert client.get(public).status_code == 404
+
+
 def test_passport_review_cannot_self_attest_or_access_other_evidence(environment):
     client, factory, identity = environment
     share, eid = create_passport(client, factory)
@@ -288,11 +311,14 @@ def test_interview_contextual_turn_is_saved_without_fake_scores(environment, mon
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     payload = {"question_id": session["questions"][0]["id"], "answer": "I would build a small accessible React application and test its interactions."}
     path = f"/growth/interviews/{session['id']}/turn"
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 40
     result = client.post(path, json=payload)
+    assert result.json()["allowance"]["remaining"] == 39
     assert result.status_code == 200 and result.json()["feedback"]["overall"] is None
     assert result.json()["feedback"]["mode"] == "guided_practice"
     assert result.json()["follow_up"]["parent_id"] == payload["question_id"]
     assert client.post(path, json=payload).status_code == 409
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 39
     saved = client.get(f"/career/workspaces/{wid}").json()["sessions"][0]
     assert saved["answers"][payload["question_id"]] == payload["answer"]
     # The locally generated follow-up quotes the private answer. Even this
@@ -308,8 +334,33 @@ def test_interview_contextual_turn_is_saved_without_fake_scores(environment, mon
     next_answer = "I would compare the measurements against the agreed baseline."
     client.post(path, json={"question_id": result.json()["follow_up"]["id"], "answer": next_answer, "ai_consent": True}).raise_for_status()
     assert sent == [{"role": "Frontend engineer", "question": "Explain your decision and how you would demonstrate its result.", "answer": next_answer}]
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 38
     identity["id"] = "candidate-b"
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 40
     assert client.post(path, json=payload).status_code == 404
+
+
+def test_daily_practice_cap_covers_guided_and_coached_answers(environment):
+    client, factory, identity = environment
+    wid = workspace(client)
+    with factory() as db:
+        db.add(models.Analysis(user_id=identity["id"], target_job_id=wid, explainable_data={
+            "requirements": [{"name": "React", "priority": "required"}],
+            "matches": [{"requirement_name": "React", "status": "missing_skill"}]}))
+        db.add(gm.GrowthPreferences(user_id=identity["id"], preferences={
+            "practice_daily": {"date": date.today().isoformat(), "count": 40}}))
+        db.commit()
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 0
+    session = client.post(f"/career/workspaces/{wid}/interview-sessions").json()
+    for consent in (False, True):
+        payload = {"question_id": session["questions"][0]["id"], "answer": "A sample practice answer for the interview.",
+                   "ai_consent": consent}
+        assert client.post(f"/growth/interviews/{session['id']}/turn", json=payload).status_code == 429
+    with factory() as db:
+        db.query(gm.GrowthPreferences).one().preferences = {
+            "practice_daily": {"date": (date.today() - timedelta(days=1)).isoformat(), "count": 40}}
+        db.commit()
+    assert client.get("/growth/interviews/allowance").json()["remaining"] == 40
 
 
 def test_verified_closure_steps_are_user_scoped_and_retryable(environment):

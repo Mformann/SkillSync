@@ -48,6 +48,7 @@ CORS_ORIGINS=https://YOUR_FRONTEND_DOMAIN
 GROQ_API_KEY=YOUR_SERVER_ONLY_KEY
 GROQ_MODEL=openai/gpt-oss-20b
 AI_DAILY_ANALYSIS_LIMIT=5
+BETA_PASSPORT_USER_IDS=
 MAX_REQUEST_BYTES=12582912
 ENABLE_API_DOCS=false
 WEB_CONCURRENCY=1
@@ -166,7 +167,10 @@ Cache hits, consent-off comparisons, and an unconfigured provider do not spend
 allowance. A dispatch recorded just before a process crash is conservatively
 counted even if the network request did not leave the process. Existing known
 Groq completions are backfilled; overwritten attempts predating this ledger
-cannot be reconstructed. Interview coaching retains its separate practice limit.
+cannot be reconstructed. The upload and analysis screens show the remaining
+attempts and when the next one returns. Guided and AI-assisted text interviews
+share 40 submitted answers per server day. The UI shows the reset time in the
+candidate's local time.
 
 Budgets are 20 seconds for provider connection/headers/body, 25 seconds for the
 analysis handler including database stages, and the existing 30 seconds for each

@@ -13,6 +13,7 @@ import { PublicPassportPage } from "../src/app/components/public-passport-page";
 import { CareerGrowthPage } from "../src/app/components/career-growth-page";
 import { CareerReminderBell } from "../src/app/components/career-reminder-bell";
 import { externalUrl, growthError, splitPreferences } from "../src/lib/growth";
+import { betaTermsVersion } from "../src/lib/beta-eligibility";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), session: null as unknown }));
 vi.mock("../src/lib/api", () => ({ api: mocks, API_BASE_URL: "http://test-api" }));
@@ -40,6 +41,7 @@ beforeEach(() => {
       "/growth/contacts": [], "/growth/reminders": { items: [], today: "2026-09-17", delivery: "in_app_and_calendar" },
       "/career/workspaces/1": { sessions: [] }, "/growth/passport/options": { evidence: [evidence], assessments: [] },
       "/growth/passport/shares": [],
+      "/growth/interviews/allowance": { limit: 40, remaining: 1, resets_at: "2027-02-01T00:00:00Z" },
     };
     if (!(url in responses)) throw new Error(`Unexpected URL ${url}`);
     return { data: responses[url] };
@@ -117,12 +119,16 @@ it("keeps the source link for manual review without fetching LinkedIn", async ()
   expect(onSaved).not.toHaveBeenCalled();
 });
 
-it("states explicitly when live feeds are not configured", async () => {
+it("keeps capture available without fetching discovery preferences for unconfigured feeds", async () => {
   page(<GrowthJobsPanel onSaved={vi.fn()} />);
-  expect(await screen.findByText(/Live feeds are not configured yet/)).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Enter description manually" })).toBeTruthy();
+  expect(screen.queryByText("Discover relevant opportunities")).toBeNull();
+  expect(screen.queryByText(/Live feeds are not configured/)).toBeNull();
+  expect(mocks.get.mock.calls.map(call => call[0])).not.toContain("/growth/preferences");
 });
 
 it("saves job preferences with salary currency and explicit remote filter", async () => {
+  mocks.get.mockResolvedValueOnce({ data: { configured: true, jobs: [], errors: [], sources: ["test"] } });
   page(<GrowthJobsPanel onSaved={vi.fn()} />);
   fireEvent.change(await screen.findByLabelText("Role keywords, separated by commas"), { target: { value: "Frontend, React" } });
   fireEvent.change(screen.getByLabelText("Minimum annual salary (optional)"), { target: { value: "800000" } });
@@ -131,12 +137,28 @@ it("saves job preferences with salary currency and explicit remote filter", asyn
 });
 
 it("requires selected evidence and sharing consent before creating a passport", async () => {
+  mocks.get.mockResolvedValueOnce({ data: { can_publish: true } });
   mocks.post.mockResolvedValue({ data: { path: "/passport/unguessable-token" } }); page(<GrowthPassportPanel />);
   const create = await screen.findByRole("button", { name: "Create sharing link" }); expect((create as HTMLButtonElement).disabled).toBe(true);
   await userEvent.click(screen.getByLabelText(/React project/)); await userEvent.click(screen.getByLabelText(/I agree to share/)); await userEvent.click(create);
   expect(await screen.findByLabelText("Your sharing link")).toBeTruthy();
   expect(mocks.post).toHaveBeenCalledWith("/growth/passport/shares", { evidence_ids: [10], assessment_ids: [], expires_in_days: 7, sharing_consent: true });
   expect(screen.getByText(/secret link is not stored in recoverable form/)).toBeTruthy();
+});
+
+it("keeps existing links revocable when the pilot is closed to this account", async () => {
+  mocks.get.mockResolvedValueOnce({ data: { can_publish: false } }).mockResolvedValueOnce({ data: [{
+    id: 12, expires_at: "2099-01-01", revoked: false, snapshot: { evidence: [evidence], assessments: [] },
+  }] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  page(<GrowthPassportPanel />);
+  await screen.findByText("Skills Passport pilot");
+  expect(screen.queryByRole("button", { name: "Create sharing link" })).toBeNull();
+  expect(mocks.get.mock.calls.map(call => call[0])).not.toContain("/growth/passport/options");
+  await userEvent.click(await screen.findByRole("button", { name: "Revoke link" }));
+  expect(mocks.delete).toHaveBeenCalledWith("/growth/passport/shares/12");
+  expect(await screen.findByText(/Sharing link revoked/)).toBeTruthy();
+  confirm.mockRestore();
 });
 
 it("adds private contacts without sending any communication", async () => {
@@ -155,13 +177,30 @@ it("adds an in-app reminder and explains its delivery limits", async () => {
 it("displays a contextual interview follow-up without fabricating a semantic score", async () => {
   const session = { id: 7, questions: [{ id: "q1", question: "Explain your React approach", requirement: "React" }], answers: {}, scores: {} };
   const feedback = { mode: "guided_practice", overall: null, feedback: ["Practice saved"], follow_up: "What specific decision did you make?" };
-  mocks.post.mockImplementation(async (url: string) => ({ data: url.endsWith("turn") ? { feedback, follow_up: { id: "f1", question: feedback.follow_up, parent_id: "q1", requirement: "React" } } : session }));
+  const allowance = { limit: 40, remaining: 0, resets_at: "2027-02-01T00:00:00Z" };
+  mocks.post.mockImplementation(async (url: string) => ({ data: url.endsWith("turn") ? { feedback, allowance, follow_up: { id: "f1", question: feedback.follow_up, parent_id: "q1", requirement: "React" } } : session }));
   page(<GrowthInterviewPanel workspace={workspace} />); await userEvent.click(screen.getByRole("button", { name: "Start new practice session" }));
   fireEvent.change(await screen.findByLabelText("Your answer"), { target: { value: "I built an accessible React application and tested the user interactions." } });
   await userEvent.click(screen.getByRole("button", { name: "Save answer and get follow-up" }));
   expect(await screen.findByText("Guided practice · no semantic score")).toBeTruthy();
+  expect(screen.getByText("0 of 40 answers left today.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Start new practice session" }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getAllByText("What specific decision did you make?").length).toBeGreaterThan(0);
   expect(mocks.post).toHaveBeenLastCalledWith("/growth/interviews/7/turn", expect.objectContaining({ ai_consent: false }));
+});
+
+it.each([true, false])("only shows the review form to invited accounts (invited=%s)", async invited => {
+  const payload = btoa(JSON.stringify({ user_metadata: { adult_beta_terms: betaTermsVersion } }));
+  mocks.session = { access_token: `fixture.${payload}.signature` };
+  mocks.get.mockResolvedValue({ data: { can_publish: invited } });
+  const publicGet = vi.spyOn(axios, "get").mockResolvedValue({ data: passport });
+  render(<MemoryRouter initialEntries={["/passport/secret-token"]}><Routes><Route path="/passport/:token" element={<PublicPassportPage />} /></Routes></MemoryRouter>);
+  if (invited) expect(await screen.findByLabelText("Public review comments")).toBeTruthy();
+  else {
+    await screen.findByText(/view-only access/);
+    expect(screen.queryByLabelText("Public review comments")).toBeNull();
+  }
+  publicGet.mockRestore();
 });
 
 it("public passport loads without attaching authentication and sanitizes evidence links", async () => {
@@ -181,9 +220,9 @@ it("public passport unavailable state does not show a review form", async () => 
 
 it("routes career growth sections through accessible deep links", async () => {
   page(<CareerGrowthPage />); await screen.findByRole("button", { name: "Start knowledge check" });
-  await userEvent.click(screen.getByRole("link", { name: "Find & capture jobs" }));
+  await userEvent.click(screen.getByRole("link", { name: "Add jobs" }));
   expect(await screen.findByRole("heading", { name: "Capture a job opportunity" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Find & capture jobs" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("link", { name: "Add jobs" }).getAttribute("aria-current")).toBe("page");
 });
 
 it("reminder bell counts due items without exposing contact information", async () => {

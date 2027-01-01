@@ -24,6 +24,19 @@ function page(path = "/analysis/23", strict = false) {
 beforeEach(() => { vi.resetAllMocks(); });
 
 describe("analysis run lifecycle", () => {
+  it("warns before replacing a saved AI result after running out of attempts", async () => {
+    mocks.get.mockResolvedValue({ data: { ...completed,
+      ai_allowance: { configured: true, remaining: 0, limit: 5, next_return_at: "2027-02-01T00:00:00Z" },
+    } });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    page();
+    await screen.findByText("0 of 5 AI attempts left");
+    fireEvent.click(screen.getByRole("button", { name: "Re-run analysis" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(mocks.post).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
   it.each(["/analysis/23", "/analysis/latest"])("starts one run without reloading when the numeric ID resolves: %s", async path => {
     mocks.get.mockResolvedValue({ data: pending });
     mocks.post.mockResolvedValue({ data: completed });

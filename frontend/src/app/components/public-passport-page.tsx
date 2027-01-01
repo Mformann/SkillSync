@@ -9,10 +9,12 @@ import { useAuth } from "../auth-provider";
 import {
   GrowthCard,
   GrowthFeedback,
+  ResourceFeedback,
   growthButton,
   growthField,
   growthSecondary,
   useGrowthAction,
+  useGrowthResource,
 } from "./growth-ui";
 
 type Review = {
@@ -51,6 +53,10 @@ export function PublicPassportPage() {
   const [ratings, setRatings] = useState({ clarity: 3, relevance: 3, reproducibility: 3 });
   const [reviewed, setReviewed] = useState(false);
   const action = useGrowthAction();
+  const eligible = session && hasBetaDeclaration(session);
+  const access = useGrowthResource<{ can_publish: boolean }>(
+    eligible && data?.evidence.length ? "/growth/passport/access" : null,
+  );
 
   useEffect(() => {
     const metas = ["robots", "referrer"].map((metaName) => {
@@ -227,9 +233,19 @@ export function PublicPassportPage() {
           {!!data.evidence.length && (
             <GrowthCard
               title="Review published evidence"
-              description="The passport owner cannot review their own work. Reviews require a signed-in account and a declaration of your relationship; they are not a verified expert endorsement."
+              description="Only invited testers can publish reviews during beta. You cannot review your own work."
             >
-              {session && !hasBetaDeclaration(session) ? <BetaEligibility /> : session ? (
+              <ResourceFeedback resource={access} />
+              {!session && (
+                <Link to="/login" state={{ from: location.pathname + location.search }} className={growthSecondary}>
+                  Sign in with an invited account
+                </Link>
+              )}
+              {session && !eligible && <BetaEligibility />}
+              {eligible && access.data && !access.data.can_publish && (
+                <p className="text-sm text-muted-foreground">This account has view-only access.</p>
+              )}
+              {eligible && access.data?.can_publish && (
                 <form onSubmit={submitReview} className="space-y-4">
                   <label className="block text-sm font-medium">
                     Evidence reviewed
@@ -317,10 +333,6 @@ export function PublicPassportPage() {
                     Publish account-based review
                   </button>
                 </form>
-              ) : (
-                <Link to="/login" state={{ from: location.pathname + location.search }} className={growthSecondary}>
-                  Sign in to review evidence
-                </Link>
               )}
               <GrowthFeedback {...action} />
             </GrowthCard>

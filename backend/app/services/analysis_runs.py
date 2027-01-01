@@ -9,7 +9,7 @@ import time
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import or_, text
+from sqlalchemy import and_, func, or_, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -120,7 +120,25 @@ def owned_analysis(db, analysis_id, user_id):
     return analysis
 
 
-def serialize(analysis, run=None):
+def ai_allowance(db, user_id, now=None):
+    """Read the same rolling window for the UI and the locked reservation check."""
+    now = now or utc_now()
+    limit = max(1, int(os.getenv("AI_DAILY_ANALYSIS_LIMIT", "5")))
+    window = timedelta(hours=24)
+    usage = models.AIUsage
+    used, earliest = db.query(func.count(usage.run_id), func.min(usage.dispatched_at)).join(
+        models.AnalysisRun, models.AnalysisRun.id == usage.run_id,
+    ).filter(
+        usage.user_id == user_id,
+        or_(and_(usage.status == "reserved", models.AnalysisRun.lease_expires_at > now),
+            usage.dispatched_at >= now - window),
+    ).one()
+    return {"limit": limit, "remaining": max(0, limit - used),
+            "next_return_at": aware(earliest) + window if earliest else None,
+            "configured": bool(GroqProvider().api_key)}
+
+
+def serialize(db, analysis, run=None):
     from .analysis_views import current_view
     view = current_view(analysis)
     workspace = analysis.target_job
@@ -129,6 +147,7 @@ def serialize(analysis, run=None):
     status = "processing" if active else view.status
     return {
         "analysis_id": analysis.id, "workspace_id": analysis.target_job_id,
+        "ai_allowance": ai_allowance(db, analysis.user_id) if workspace and workspace.ai_consent else None,
         "status": status or "pending", "stale": stale,
         "provider": analysis.ai_provider, "model": analysis.ai_model,
         "prompt_version": analysis.prompt_version, "input_hash": analysis.input_hash,
@@ -156,7 +175,7 @@ def read_analysis(db, analysis_id, user_id):
     analysis = owned_analysis(db, analysis_id, user_id)
     run = db.query(models.AnalysisRun).filter_by(analysis_id=analysis.id, user_id=user_id).order_by(
         models.AnalysisRun.created_at.desc()).first()
-    result = serialize(analysis, run)
+    result = serialize(db, analysis, run)
     db.commit()
     return result
 
@@ -178,7 +197,7 @@ def reserve(db, analysis_id, user_id, force=False):
         db.query(models.TargetJob).filter_by(id=analysis.target_job_id).with_for_update().one()
     active = db.query(models.AnalysisRun).filter_by(active_analysis_id=analysis.id).first()
     if active:
-        response = serialize(analysis, active)
+        response = serialize(db, analysis, active)
         db.commit()
         return Start(response=response)
     job, resume = inputs(analysis)
@@ -187,7 +206,7 @@ def reserve(db, analysis_id, user_id, force=False):
     input_hash = fingerprint(analysis)
     from .analysis_views import current_view
     if analysis.input_hash == input_hash and current_view(analysis).result is not None and not force:
-        response = serialize(analysis)
+        response = serialize(db, analysis)
         db.commit()
         return Start(response=response)
     if not force:
@@ -200,7 +219,7 @@ def reserve(db, analysis_id, user_id, force=False):
             for field in ("ai_provider", "ai_model", "prompt_version", "explainable_data", "score_breakdown", "analysis_error"):
                 setattr(analysis, field, getattr(cached, field))
             analysis.input_hash, analysis.analysis_status, analysis.analyzed_at = input_hash, "completed_cached", now
-            response = serialize(analysis)
+            response = serialize(db, analysis)
             db.commit()
             return Start(response=response)
     run = models.AnalysisRun(
@@ -210,15 +229,9 @@ def reserve(db, analysis_id, user_id, force=False):
     )
     db.add(run)
     db.flush()
-    provider = GroqProvider()
-    if analysis.target_job.ai_consent and provider.api_key:
-        limit = max(1, int(os.getenv("AI_DAILY_ANALYSIS_LIMIT", "5")))
-        since = now - timedelta(hours=24)
-        used = db.query(models.AIUsage).filter(
-            models.AIUsage.user_id == user_id,
-            or_(models.AIUsage.status == "reserved", models.AIUsage.dispatched_at >= since),
-        ).count()
-        if used < limit:
+    if analysis.target_job.ai_consent:
+        allowance = ai_allowance(db, user_id, now)
+        if allowance["configured"] and allowance["remaining"]:
             db.add(models.AIUsage(run_id=run.id, user_id=user_id, status="reserved", reserved_at=now))
     analysis.analysis_status, analysis.analysis_error = "processing", None
     run_id = run.id
@@ -288,7 +301,7 @@ def finish(db, run_id, user_id, result=None, error_code=None):
         raise HTTPException(404, "Analysis not found")
     analysis = owned_analysis(db, run.analysis_id, user_id)
     if run.status not in ACTIVE_STATES:
-        response = serialize(analysis, run)
+        response = serialize(db, analysis, run)
         db.commit()
         return response
     if analysis.target_job_id:
@@ -310,7 +323,7 @@ def finish(db, run_id, user_id, result=None, error_code=None):
         analysis.explainable_data = result.analysis.model_dump(mode="json")
         analysis.score_breakdown = calculate_scores(result.analysis)
         analysis.analysis_error = result.fallback_reason
-    response = serialize(analysis, run)
+    response = serialize(db, analysis, run)
     db.commit()
     return response
 

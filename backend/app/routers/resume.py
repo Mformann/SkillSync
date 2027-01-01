@@ -18,7 +18,7 @@ from ..schemas import (
 from ..services.document_parser import parse_resume
 from ..services.analysis_views import analysis_report, gap_report, history_item, roadmap_report
 from ..workspace_validation import validate_upload_fields
-from ..services.analysis_runs import execute, lock_account, read_analysis
+from ..services.analysis_runs import ai_allowance, execute, lock_account, read_analysis
 from ..services.document_parser import ResumeParseError
 from ..services.list_queries import analysis_options, page, PAGE_SIZE, MAX_PAGE_SIZE
 
@@ -29,6 +29,12 @@ ALLOWED_CONTENT_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 }
+
+
+@router.get("/ai-allowance")
+def get_ai_allowance(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
+    return ai_allowance(db, user.id)
+
 
 # --- Helper Function ---
 def _get_user_analysis(analysis_id: int, user: AuthenticatedUser, db: Session) -> models.Analysis:

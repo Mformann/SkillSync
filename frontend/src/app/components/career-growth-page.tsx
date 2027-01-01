@@ -12,7 +12,7 @@ import { usePagedList } from "../../lib/paged-list";
 const tabs = [
   { id: "assessments", label: "Skill checks", icon: Award },
   { id: "planner", label: "Weekly planner", icon: CalendarDays },
-  { id: "jobs", label: "Find & capture jobs", icon: BriefcaseBusiness },
+  { id: "jobs", label: "Add jobs", icon: BriefcaseBusiness },
   { id: "interview", label: "Interview practice", icon: MessagesSquare },
   { id: "passport", label: "Skills passport", icon: Share2 },
   { id: "contacts", label: "Contacts & reminders", icon: Users },

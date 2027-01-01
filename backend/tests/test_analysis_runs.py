@@ -107,6 +107,26 @@ def duplicate_analysis(factory, aid, user_id="candidate-a", consent=None):
         return analysis.id
 
 
+def test_beta_allowance_matches_rolling_window_and_is_private(environment, provider, monkeypatch):
+    client, factory, aid, *_ = environment
+    path = "/resume/ai-allowance"
+    initial = {"limit": 5, "remaining": 5, "next_return_at": None, "configured": True}
+    assert client.get(path).json() == initial
+    now = runs.utc_now()
+    monkeypatch.setattr(runs, "utc_now", lambda: now)
+    result = client.post(endpoint(aid)).json()
+    assert result["ai_allowance"]["remaining"] == 4
+    assert client.post(endpoint(aid)).json()["ai_allowance"] == result["ai_allowance"]
+    assert client.get(path).json() == result["ai_allowance"]
+    assert client.get(path, headers={"x-test-user": "candidate-b"}).json() == initial
+    assert client.get(f"/resume/analysis/{aid}/explainable").json()["ai_allowance"] == result["ai_allowance"]
+    assert len(provider) == 1
+    monkeypatch.setattr(runs, "utc_now", lambda: now + timedelta(hours=24, seconds=1))
+    assert client.get(path).json() == initial
+    monkeypatch.delenv("GROQ_API_KEY")
+    assert client.get(path).json()["configured"] is False
+
+
 def test_forced_runs_cannot_reset_allowance_and_cache_is_free(environment, provider, monkeypatch):
     client, factory, aid, *_ = environment
     monkeypatch.setenv("AI_DAILY_ANALYSIS_LIMIT", "1")

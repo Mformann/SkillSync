@@ -45,6 +45,11 @@ gaps into prerequisite-aware learning plans with evidence-based progress.
 
 ## Career Growth additions
 
+The beta stays free. [Beta access settings](CAREER_GROWTH.md#beta-access) control
+the invitation-only Skills Passport pilot and optional job feeds. AI analysis
+and interview practice show remaining daily usage. Application packages are
+created only when the candidate requests the drafts.
+
 Career Hub now links to knowledge assessments, an adaptive weekly planner,
 reviewed job-link imports, conversational text interviews, expiring/revocable
 Skills Passports, configured-feed matching, and private contacts/reminders.

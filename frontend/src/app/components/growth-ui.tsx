@@ -36,7 +36,7 @@ export function useGrowthResource<T>(url: string | null) {
       });
     return () => controller.abort();
   }, [url, version]);
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, setData };
 }
 
 export function useGrowthAction() {

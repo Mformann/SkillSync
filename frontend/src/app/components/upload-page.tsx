@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, FileText, Loader2, Upload, X } from "lucide-
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { UploadAllowance } from "./ai-allowance";
 import { validationDetail, workspaceInputError, workspaceLimits } from "../../lib/workspace-validation";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -284,6 +285,7 @@ export function UploadPage() {
                   className="mt-1 size-4 shrink-0 cursor-pointer accent-foreground"
                 />
               </div>
+              {aiConsent && <UploadAllowance />}
             </div>
 
             {error && (

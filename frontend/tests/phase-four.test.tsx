@@ -35,6 +35,32 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue({ data: { user: { id: "candidate", email: "qa@example.com", user_metadata: { full_name: "QA Candidate" } } } });
 });
 
+it("waits for an explicit action to create the first package and lets users retry", async () => {
+  mocks.get.mockRejectedValue({ isAxiosError: true, response: { status: 404 } });
+  mocks.post.mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce({ data: {
+    id: 9, content: { cover_letter: "New", recruiter_outreach: "", follow_up: "" }, warnings: [], source_map: {},
+  } });
+  render(<MemoryRouter initialEntries={["/career/package/3"]}><Routes>
+    <Route path="/career/package/:id" element={<ApplicationPackagePage />} />
+  </Routes></MemoryRouter>);
+  const button = await screen.findByRole("button", { name: "Create application package" });
+  expect(mocks.post).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toContain("could not be generated");
+  fireEvent.click(button);
+  await screen.findByRole("textbox", { name: "Cover letter" });
+  expect(mocks.post).toHaveBeenCalledWith("/product/workspaces/3/package");
+});
+
+it("shows the remaining allowance when opting into AI before upload", async () => {
+  mocks.get.mockResolvedValue({ data: { configured: true, limit: 5, remaining: 4, next_return_at: null } });
+  page(<UploadPage />);
+  expect(mocks.get).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: /External AI processing/ }));
+  await screen.findByText("4 of 5 AI attempts left");
+  expect(mocks.post).not.toHaveBeenCalled();
+});
+
 it("preserves package edits after a failed save or cancelled regeneration", async () => {
   const content = { cover_letter: "Original", recruiter_outreach: "", follow_up: "" };
   const item = { id: 9, content, warnings: [], source_map: {} };

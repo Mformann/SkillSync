@@ -27,13 +27,13 @@ opens the follow-up inbox. Target Jobs also links directly to job capture.
    coaching estimates relevance, reasoning, and evidence. Without consent or
    when the provider fails, guided practice supplies a follow-up with no semantic
    score. No voice recording, live interview assistance, or hiring prediction.
-5. **Skills Passports** publish an explicitly selected, expiring snapshot of
+5. **Skills Passports** let invited testers publish an explicitly selected, expiring snapshot of
    project evidence and assessment results. Only the display name/headline from
    Career Vault are included automatically. Raw resumes, contact details, private
    notes, and practice answers are excluded. Tokens are random and stored only
    as hashes. Links expire after 1–30 days and can be revoked. Anyone with a link
-   may copy the snapshot; revocation cannot recall copies. Signed-in non-owner
-   accounts can review clarity, relevance, and reproducibility of published
+   may copy the snapshot. Revocation cannot recall copies. Invited, signed-in
+   non-owner accounts can review clarity, relevance, and reproducibility of published
    evidence. Reviews are account-based, not verified expert endorsements.
 6. **Live job matching** reads configured public employer feeds and filters role,
    location, remote preference, and comparable annual salary data. Unknown
@@ -48,6 +48,23 @@ opens the follow-up inbox. Target Jobs also links directly to job capture.
    task deadlines and reminders; it does not create timed study appointments,
    synchronize calendars, or send emails/push notifications.
 
+## Beta access
+
+Deploy the API before the matching frontend. This change uses existing tables.
+It introduces no paid plan, payment details or monthly quotas.
+
+Leave `BETA_PASSPORT_USER_IDS` unset or empty to close new Skills Passport links
+and reviews. For the pilot, set this **backend-only** variable to comma-separated
+Supabase Auth user IDs of consenting publishers and reviewers. Restart all
+workers after changes. Never put this list in the frontend. Removing an ID
+blocks future publishing and reviews. Existing links stay valid until expiry or
+revocation by the owner. Every candidate can still manage their own private evidence.
+
+Check that a regular account gets HTTP 403 on new link and review requests.
+Use two invited accounts to check publishing and reviewing. Remove the owner's
+invitation, then check that they can still revoke the link and that its public
+page stops working. Use synthetic evidence for these checks.
+
 ## External configuration
 
 In `backend/.env`, set employer board identifiers approved for your deployment:
@@ -59,7 +76,8 @@ JOB_FEED_LEVER_COMPANIES=
 
 Values are comma-separated board/company identifiers, not arbitrary URLs. Up to
 six sources are queried concurrently; public feed results are cached for five
-minutes. No feed is enabled by default. Greenhouse job details and global/EU
+minutes. The Add jobs tab hides discovery and preferences until at least
+one valid feed is configured. Greenhouse job details and global/EU
 Lever job-link imports work without configuring discovery feeds. Confirm each
 source's permission, usage terms, geography, and suitability before enabling it.
 

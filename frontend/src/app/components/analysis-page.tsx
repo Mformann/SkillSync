@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { AiAllowanceNotice, type AiAllowance } from "./ai-allowance";
 
 type MatchStatus =
   | "strong_match"
@@ -30,6 +31,7 @@ type RequirementMatch = {
 };
 
 type ExplainableResponse = {
+  ai_allowance?: AiAllowance | null;
   analysis_id: number;
   workspace_id: number | null;
   status: string;
@@ -265,6 +267,7 @@ export function AnalysisPage() {
                 ? "Your job, resume, or processing preferences changed. Run the current analysis to refresh this result."
                 : "No explainable result is available yet. Retry explicitly to start a new run.")}
           </p>
+          <AiAllowanceNotice allowance={data?.ai_allowance} />
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link
               to="/upload"
@@ -339,7 +342,12 @@ export function AnalysisPage() {
               </Link>
             )}
             <button
-              onClick={() => currentAnalysisId && runAnalysis(currentAnalysisId, true)}
+              onClick={() => {
+                if (!currentAnalysisId) return;
+                if (!isFallback && data.ai_allowance?.remaining === 0 &&
+                    !window.confirm("You have no AI attempts left. Replace this report with a local keyword comparison?")) return;
+                void runAnalysis(currentAnalysisId, true);
+              }}
               disabled={running}
               className="button-press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-60"
             >
@@ -348,6 +356,7 @@ export function AnalysisPage() {
             </button>
           </div>
         </div>
+        <AiAllowanceNotice allowance={data.ai_allowance} />
       </header>
 
       {data.status === "failed" && (
@@ -360,7 +369,8 @@ export function AnalysisPage() {
         <section className="mb-6 rounded-2xl bg-muted p-4 text-sm">
           <p className="font-medium text-foreground">Limited comparison mode</p>
           <p className="mt-1 text-muted-foreground">
-            This result uses a local keyword comparison. Review your AI processing preference in Target jobs if you want external AI evaluation.
+            This result uses a local keyword comparison.
+            {!data.ai_allowance && " You can enable external AI processing in Target jobs."}
           </p>
           {data.fallback_reason && <p className="mt-1.5 text-xs text-muted-foreground">Reason: {data.fallback_reason}</p>}
         </section>

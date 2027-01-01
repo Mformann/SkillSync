@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { formatAllowanceTime } from "./ai-allowance";
 import {
   GrowthCard,
   GrowthFeedback,
@@ -14,6 +15,7 @@ import {
 import type { GrowthWorkspace } from "./growth-planner-panel";
 
 type Question = { id: string; question: string; requirement: string; parent_id?: string };
+type PracticeAllowance = { limit: number; remaining: number; resets_at: string };
 type Feedback = {
   mode: string;
   overall: number | null;
@@ -32,6 +34,8 @@ type Session = {
 
 export function GrowthInterviewPanel({ workspace }: { workspace?: GrowthWorkspace }) {
   const resource = useGrowthResource<{ sessions: Session[] }>(workspace ? `/career/workspaces/${workspace.id}` : null);
+  const allowance = useGrowthResource<PracticeAllowance>(workspace ? "/growth/interviews/allowance" : null);
+  const exhausted = allowance.data?.remaining === 0;
   const action = useGrowthAction();
   const [active, setActive] = useState<Session | null>(null);
   const [questionId, setQuestionId] = useState("");
@@ -56,11 +60,12 @@ export function GrowthInterviewPanel({ workspace }: { workspace?: GrowthWorkspac
     event.preventDefault();
     void action.run(async () => {
       if (!question || !active) return;
-      const response = await api.post<{ feedback: Feedback; follow_up: Question }>(
+      const response = await api.post<{ feedback: Feedback; follow_up: Question; allowance: PracticeAllowance }>(
         `/growth/interviews/${active.id}/turn`,
         { question_id: question.id, answer, ai_consent: consent },
       );
       const { feedback, follow_up } = response.data;
+      allowance.setData(response.data.allowance);
       setLatestFeedback(feedback);
       setActive({
         ...active,
@@ -86,11 +91,23 @@ export function GrowthInterviewPanel({ workspace }: { workspace?: GrowthWorkspac
         <button
           type="button"
           className={growthButton}
-          disabled={action.busy || !workspace?.latest_analysis_id}
+          disabled={action.busy || !workspace?.latest_analysis_id || allowance.loading || exhausted}
           onClick={start}
         >
           Start new practice session
         </button>
+        {allowance.data && (
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground" role="status">
+            <span className="font-medium tabular-nums text-foreground">
+              {allowance.data.remaining} of {allowance.data.limit} answers left today.
+            </span>{" "}
+            Guided practice and AI coaching share this limit across all jobs. Resets on {formatAllowanceTime(allowance.data.resets_at)}.
+          </p>
+        )}
+        {allowance.error && <p role="status" className="mt-3 text-xs text-muted-foreground">We couldn’t check today’s practice limit.</p>}
+        {(exhausted || allowance.error) && (
+          <button type="button" className={`${growthSecondary} mt-3`} onClick={allowance.reload}>Check availability</button>
+        )}
         <GrowthFeedback {...action} />
 
         {active && question && (
@@ -129,7 +146,7 @@ export function GrowthInterviewPanel({ workspace }: { workspace?: GrowthWorkspac
               />
             </label>
 
-            <button className={growthButton} disabled={action.busy || answer.trim().length < 20}>
+            <button className={growthButton} disabled={action.busy || allowance.loading || exhausted || answer.trim().length < 20}>
               Save answer and get follow-up
             </button>
           </form>
@@ -200,9 +217,11 @@ export function GrowthInterviewPanel({ workspace }: { workspace?: GrowthWorkspac
             <div className="flex items-start justify-between gap-3 py-3">
               <div>
                 <p className="font-medium text-foreground">Guided feedback</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">Continue practising without a semantic score.</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {exhausted ? "Review saved answers until your daily limit resets." : "Continue practising without a semantic score."}
+                </p>
               </div>
-              <span className="rounded bg-card px-2 py-0.5 text-xs font-medium text-foreground">Available</span>
+              <span className="rounded bg-card px-2 py-0.5 text-xs font-medium text-foreground">{exhausted ? "Paused" : "Available"}</span>
             </div>
             <div className="flex items-start justify-between gap-3 py-3 last:pb-0">
               <div>

@@ -103,7 +103,7 @@ export function SignupPage() {
           <>
             <header className="mb-6">
               <h1 className="text-2xl font-semibold tracking-[-0.02em] text-foreground">Create your account</h1>
-              <p className="mt-1.5 text-sm text-muted-foreground">The SkillSync beta is open to adults aged 18 or older.</p>
+              <p className="mt-1.5 text-sm text-muted-foreground">The SkillSync beta is free for adults aged 18 or older. No payment details required.</p>
             </header>
 
             <AuthFeedback message={error} error />

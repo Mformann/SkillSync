@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
+import os
 import secrets
 
 import httpx
@@ -17,6 +18,7 @@ from ..services.job_discovery_service import discover_jobs, import_job, rank_job
 from .workspaces import get_owned_workspace
 
 router = APIRouter()
+PRACTICE_DAILY_LIMIT = 40
 
 
 class Input(BaseModel):
@@ -299,12 +301,14 @@ def put_preferences(payload: JobPreferences, db: Session = Depends(get_session),
 
 @router.get("/jobs")
 def jobs(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
+    source = discover_jobs()
+    if not source["configured"]:
+        return source
     preferences = get_preferences(db, user)
     # Use the latest submitted assessment, not the best historical score.
     latest = {}
     for a in db.query(gm.SkillAssessment).filter(gm.SkillAssessment.user_id == user.id, gm.SkillAssessment.submitted_at.is_not(None)).order_by(gm.SkillAssessment.id.desc()):
         latest.setdefault(a.skill.casefold(), a.score)
-    source = discover_jobs()
     return {**source, "jobs": rank_jobs(source["jobs"], preferences, {s for s, score in latest.items() if score >= 80})}
 
 
@@ -312,6 +316,24 @@ class InterviewTurn(Input):
     question_id: str = Field(min_length=1, max_length=100)
     answer: str = Field(min_length=20, max_length=8000)
     ai_consent: bool = False
+
+
+def practice_usage(preferences: dict, today: date) -> int:
+    daily = preferences.get("practice_daily", {})
+    return daily.get("count", 0) if daily.get("date") == today.isoformat() else 0
+
+
+def practice_allowance(preferences: dict) -> dict:
+    today = date.today()
+    used = practice_usage(preferences, today)
+    return {"limit": PRACTICE_DAILY_LIMIT, "remaining": max(0, PRACTICE_DAILY_LIMIT - used),
+            "resets_at": datetime.combine(today + timedelta(days=1), datetime.min.time()).astimezone()}
+
+
+@router.get("/interviews/allowance")
+def interview_allowance(db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
+    record = db.query(gm.GrowthPreferences).filter_by(user_id=user.id).first()
+    return practice_allowance(record.preferences if record else {})
 
 
 @router.post("/interviews/{session_id}/turn")
@@ -325,12 +347,11 @@ def interview_turn(session_id: int, payload: InterviewTurn, db: Session = Depend
     if len(item.questions) >= 30:
         raise HTTPException(429, "This practice session has reached its turn limit. Start a new session.")
     record = preferences_record(db, user)
-    daily = record.preferences.get("practice_daily", {})
-    today = date.today().isoformat()
-    used = daily.get("count", 0) if daily.get("date") == today else 0
-    if used >= 40:
+    today = date.today()
+    used = practice_usage(record.preferences, today)
+    if used >= PRACTICE_DAILY_LIMIT:
         raise HTTPException(429, "Daily practice limit reached. Try again tomorrow.")
-    record.preferences = {**record.preferences, "practice_daily": {"date": today, "count": used + 1}}
+    record.preferences = {**record.preferences, "practice_daily": {"date": today.isoformat(), "count": used + 1}}
     workspace = get_owned_workspace(item.target_job_id, user, db)
     # Older follow-up prompts can quote an answer entered during local practice.
     prompt = "Explain your decision and how you would demonstrate its result." if question.get("parent_id") else question["question"]
@@ -342,8 +363,9 @@ def interview_turn(session_id: int, payload: InterviewTurn, db: Session = Depend
     stored = {k: v for k, v in result.items() if k != "overall" or v is not None}
     item.scores = {**(item.scores or {}), question["id"]: stored}
     item.questions = [*item.questions, followup]
+    remaining = practice_allowance(record.preferences)
     db.commit()
-    return {"feedback": result, "follow_up": followup, "session_id": item.id}
+    return {"feedback": result, "follow_up": followup, "session_id": item.id, "allowance": remaining}
 
 
 class PassportCreate(Input):
@@ -351,6 +373,23 @@ class PassportCreate(Input):
     assessment_ids: list[int] = Field(default_factory=list, max_length=40)
     expires_in_days: int = Field(default=7, ge=1, le=30)
     sharing_consent: bool = False
+
+
+def in_passport_pilot(user: AuthenticatedUser) -> bool:
+    # Match verified account IDs only. Never trust editable profile or signup metadata.
+    invited = os.getenv("BETA_PASSPORT_USER_IDS", "").split(",")
+    return any(value.strip() == user.id for value in invited if value.strip())
+
+
+def require_passport_pilot(user: AuthenticatedUser = Depends(require_adult_beta)):
+    if not in_passport_pilot(user):
+        raise HTTPException(403, "Publishing and reviewing Skills Passports is by invitation during beta.")
+    return user
+
+
+@router.get("/passport/access")
+def passport_access(user: AuthenticatedUser = Depends(require_adult_beta)):
+    return {"can_publish": in_passport_pilot(user)}
 
 
 @router.get("/passport/options")
@@ -367,7 +406,7 @@ def shares(db: Session = Depends(get_session), user: AuthenticatedUser = Depends
 
 
 @router.post("/passport/shares", status_code=201)
-def create_share(payload: PassportCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
+def create_share(payload: PassportCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_passport_pilot)):
     if not payload.sharing_consent:
         raise HTTPException(422, "Confirm sharing consent. Anyone with the link can see the selected snapshot.")
     evidence = db.query(models.PortfolioEvidence).filter(models.PortfolioEvidence.user_id == user.id, models.PortfolioEvidence.id.in_(payload.evidence_ids)).all()
@@ -432,7 +471,7 @@ class ReviewCreate(Input):
 
 
 @router.post("/public/passport/{token}/reviews", status_code=201)
-def review_passport(token: str, payload: ReviewCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_adult_beta)):
+def review_passport(token: str, payload: ReviewCreate, db: Session = Depends(get_session), user: AuthenticatedUser = Depends(require_passport_pilot)):
     share = active_share(token, db)
     if share.user_id == user.id:
         raise HTTPException(403, "You cannot independently review your own passport.")

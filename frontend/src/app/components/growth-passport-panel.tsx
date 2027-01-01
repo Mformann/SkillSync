@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import {
   GrowthCard,
@@ -30,7 +31,10 @@ type Share = {
 };
 
 export function GrowthPassportPanel() {
-  const options = useGrowthResource<{ evidence: Evidence[]; assessments: SkillAttempt[] }>("/growth/passport/options");
+  const access = useGrowthResource<{ can_publish: boolean }>("/growth/passport/access");
+  const options = useGrowthResource<{ evidence: Evidence[]; assessments: SkillAttempt[] }>(
+    access.data?.can_publish ? "/growth/passport/options" : null,
+  );
   const shares = useGrowthResource<Share[]>("/growth/passport/shares");
   const action = useGrowthAction();
   const [evidenceIds, setEvidenceIds] = useState<number[]>([]);
@@ -64,7 +68,19 @@ export function GrowthPassportPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+      <ResourceFeedback resource={access} />
+      {access.data && !access.data.can_publish && (
+        <GrowthCard
+          title="Skills Passport pilot"
+          description="Only invited testers can create public links or post reviews during beta. You can still keep projects private, take skill checks and revoke existing links."
+        >
+          <div className="flex flex-wrap gap-3">
+            <Link className={growthSecondary} to="/career">Manage project evidence</Link>
+            <Link className={growthSecondary} to="/career/growth?tab=assessments">Take a skill check</Link>
+          </div>
+        </GrowthCard>
+      )}
+      {access.data?.can_publish && <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
         <GrowthCard
           title="Sharing settings"
           description="Choose exactly what to share. The published snapshot includes your Career Vault name and headline, selected project descriptions/links, and selected assessment scores—not your email, phone, private contact notes, raw resume, or interview answers."
@@ -160,7 +176,6 @@ export function GrowthPassportPanel() {
               </button>
             </form>
           )}
-          <GrowthFeedback {...action} />
 
           {link && (
             <div className="mt-5 rounded-xl bg-muted p-4">
@@ -228,11 +243,12 @@ export function GrowthPassportPanel() {
             )}
           </div>
         </GrowthCard>
-      </div>
+      </div>}
 
-      <GrowthCard
+      <GrowthFeedback {...action} />
+      {(access.data?.can_publish || shares.loading || shares.error || !!shares.data?.length) && <GrowthCard
         title="Manage shared snapshots"
-        description="Links expire automatically. Revoking a link also makes its public reviews inaccessible. Reviews are linked to signed-in accounts, but reviewer identity and expertise are not independently verified."
+        description="Links expire automatically. Revoking a link also removes public access to its reviews."
       >
         <ResourceFeedback resource={shares} />
         <div className="space-y-3">
@@ -247,7 +263,9 @@ export function GrowthPassportPanel() {
                   {share.revoked ? "Revoked" : new Date(share.expires_at) <= new Date() ? "Expired" : "Active"}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {share.snapshot.evidence.length} projects · {share.snapshot.assessments.length} checks · Expires{" "}
+                  {share.snapshot.evidence.length} {share.snapshot.evidence.length === 1 ? "project" : "projects"} ·{" "}
+                  {share.snapshot.assessments.length} {share.snapshot.assessments.length === 1 ? "check" : "checks"} ·{" "}
+                  {new Date(share.expires_at) <= new Date() ? "Expired" : "Expires"}{" "}
                   {new Date(share.expires_at).toLocaleDateString()}
                 </p>
               </div>
@@ -276,7 +294,7 @@ export function GrowthPassportPanel() {
             </p>
           )}
         </div>
-      </GrowthCard>
+      </GrowthCard>}
     </div>
   );
 }

@@ -26,9 +26,14 @@ const tabLabels: Record<keyof Package["content"], string> = {
 
 export function ApplicationPackagePage() {
   const { id } = useParams();
+  return <WorkspacePackage key={id} id={id!} />;
+}
+
+function WorkspacePackage({ id }: { id: string }) {
   const [item, setItem] = useState<Package | null>(null);
   const [activeKey, setActiveKey] = useState<keyof Package["content"]>("cover_letter");
   const [loading, setLoading] = useState(true);
+  const [canCreate, setCanCreate] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
@@ -48,14 +53,21 @@ export function ApplicationPackagePage() {
   };
 
   useEffect(() => {
+    const controller = new AbortController();
     api
-      .get<Package>(`/product/workspaces/${id}/package`)
-      .then((response) => setItem(response.data))
-      .catch(async (requestError) => {
-        if (axios.isAxiosError(requestError) && requestError.response?.status === 404) await create();
+      .get<Package>(`/product/workspaces/${id}/package`, { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted) setItem(response.data);
+      })
+      .catch((requestError) => {
+        if (controller.signal.aborted) return;
+        if (axios.isAxiosError(requestError) && requestError.response?.status === 404) setCanCreate(true);
         else setError("The package could not be loaded. Your saved work has not been replaced.");
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, [id]);
 
   const save = async () => {
@@ -83,6 +95,32 @@ export function ApplicationPackagePage() {
       setError("Copy was unavailable. Select the draft text and copy it manually.");
     }
   };
+
+  if (!item && canCreate && !loading) {
+    return (
+      <main className="mx-auto max-w-xl px-5 py-12 sm:py-20">
+        <Link to="/career" className="mb-4 inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Career hub
+        </Link>
+        <h1 className="text-3xl font-semibold tracking-[-0.03em]">Application package</h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Use your latest job analysis and Career Vault achievements to draft a cover letter, a recruiter message
+          and a follow-up. You can edit all three before sharing them. Nothing is sent automatically.
+        </p>
+        {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
+        <button
+          type="button"
+          onClick={() => void create()}
+          disabled={Boolean(busy)}
+          className="button-press mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+        >
+          {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+          {busy ? "Creating drafts…" : "Create application package"}
+        </button>
+        <p className="mt-2 text-xs text-muted-foreground">Included for every target job during beta.</p>
+      </main>
+    );
+  }
 
   if (error && !item) {
     return (
