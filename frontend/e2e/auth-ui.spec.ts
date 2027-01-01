@@ -1,5 +1,41 @@
 import { expect, test } from "@playwright/test";
 
+test("an expired email link at the site root offers a fresh reset without echoing the URL", async ({ page }) => {
+  await page.route("**/auth/v1/**", route => route.fulfill({ json: {} }));
+  await page.goto("/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired&sb=");
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("alert")).toContainText("expired");
+  await page.getByLabel("Email", { exact: true }).fill("candidate@example.com");
+  const request = page.waitForRequest("**/auth/v1/recover**");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  expect(new URL((await request).url()).searchParams.get("redirect_to")).toBe(new URL("/reset-password", page.url()).href);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("newest");
+});
+
+test("a rejected reset callback clears provider details and offers a retry", async ({ page }) => {
+  await page.goto("/reset-password?error=access_denied&error_code=otp_expired&error_description=private-detail");
+  await expect(page).toHaveURL(/\/forgot-password$/);
+  await expect(page.getByRole("alert")).toContainText("expired");
+  await expect(page.locator("body")).not.toContainText("private-detail");
+  await expect(page.getByLabel("New password")).toHaveCount(0);
+});
+
+for (const path of ["/", "/reset-password"]) {
+  test(`a valid recovery link on ${path} opens the password form`, async ({ page }) => {
+    const user = { id: "ca3c5e53-36b9-4ed0-95cb-5843f7d6a9eb", email: "candidate@example.com", user_metadata: {}, app_metadata: {} };
+    await page.route("**/health", route => route.fulfill({ json: {} }));
+    await page.route("**/auth/v1/**", route => route.fulfill({ json: user }));
+    await page.goto(`${path}#access_token=fixture-access&refresh_token=fixture-refresh&token_type=bearer&expires_in=3600&type=recovery`);
+    await expect(page).toHaveURL(url => url.pathname === "/reset-password" && !url.search && !url.hash);
+    await expect(page.getByLabel("New password", { exact: true })).toBeVisible();
+    await page.getByLabel("New password", { exact: true }).fill("fixture-only-password");
+    await page.getByLabel("Confirm new password").fill("fixture-only-password");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await expect(page.getByRole("status")).toContainText("password has been updated");
+  });
+}
+
 test("landing page communicates the product clearly across breakpoints", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));

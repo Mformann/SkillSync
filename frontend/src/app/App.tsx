@@ -108,10 +108,18 @@ function RecordRoute({ children, allowLatest = true }: { children: ReactNode; al
 function RecoveryRedirect() {
   const { passwordRecovery } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname, search, hash } = useLocation();
   useEffect(() => {
-    if (passwordRecovery && location.pathname !== "/reset-password") navigate("/reset-password", { replace: true });
-  }, [passwordRecovery, location.pathname, navigate]);
+    // Supabase may send an expired email link to the Site URL instead of the requested path.
+    if (pathname === "/" || pathname === "/reset-password") {
+      const params = [new URLSearchParams(search), new URLSearchParams(hash.slice(1))];
+      if (params.some(value => value.get("error_code") === "otp_expired")) {
+        navigate("/forgot-password", { replace: true, state: { expiredLink: true } });
+        return;
+      }
+    }
+    if (passwordRecovery && pathname !== "/reset-password") navigate("/reset-password", { replace: true });
+  }, [passwordRecovery, pathname, search, hash, navigate]);
   return null;
 }
 

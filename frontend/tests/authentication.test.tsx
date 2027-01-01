@@ -63,6 +63,14 @@ describe("session initialization", () => {
     act(() => mocks.listener?.("SIGNED_OUT", null));
     expect(screen.getByText("signed out")).toBeTruthy();
   });
+  it("keeps recovery on tab refocus only for the same session", () => {
+    render(<AuthProvider><AuthStatus /></AuthProvider>);
+    act(() => mocks.listener?.("PASSWORD_RECOVERY", session));
+    act(() => mocks.listener?.("SIGNED_IN", { ...session }));
+    expect(screen.getByText("signed in recovery")).toBeTruthy();
+    act(() => mocks.listener?.("SIGNED_IN", { ...session, access_token: "different-session" }));
+    expect(screen.getByText("signed in")).toBeTruthy();
+  });
 });
 
 describe("login and signup", () => {
@@ -171,9 +179,16 @@ describe("password recovery", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("missing or has expired");
     expect(screen.getByRole("link", { name: "Request a new reset link" }).getAttribute("href")).toBe("/forgot-password");
   });
-  it("rejects mismatched passwords without changing the account", async () => {
+  it("does not treat a stored sign-in as a valid reset link", async () => {
     mocks.getSession.mockResolvedValue({ data: { session }, error: null });
     renderPage(<ResetPasswordPage />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByLabelText("New password")).toBeNull();
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+  it("rejects mismatched passwords without changing the account", async () => {
+    renderPage(<ResetPasswordPage />);
+    act(() => mocks.listener?.("PASSWORD_RECOVERY", session));
     fireEvent.change(await screen.findByLabelText("New password"), { target: { value: "strong-password" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "different-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));
@@ -181,9 +196,9 @@ describe("password recovery", () => {
     expect(mocks.updateUser).not.toHaveBeenCalled();
   });
   it("updates the password and signs out all refresh sessions", async () => {
-    mocks.getSession.mockResolvedValue({ data: { session }, error: null });
     mocks.updateUser.mockResolvedValue({ error: null });
     renderPage(<ResetPasswordPage />);
+    act(() => mocks.listener?.("PASSWORD_RECOVERY", session));
     fireEvent.change(await screen.findByLabelText("New password"), { target: { value: "strong-password" } });
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "strong-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));

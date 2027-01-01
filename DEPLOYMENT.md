@@ -291,6 +291,18 @@ In Supabase Authentication → URL Configuration:
 4. Add the corresponding Vercel preview URLs only if preview authentication is
    intentionally supported.
 
+For the SkillSync beta, set **Site URL** to `https://skillsync-akyrastudios.vercel.app`.
+Include both exact entries under **Redirect URLs**.
+
+- `https://skillsync-akyrastudios.vercel.app/login`
+- `https://skillsync-akyrastudios.vercel.app/reset-password`
+
+If an email opens on localhost, check the [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls)
+and the recovery email template. The default reset link uses `{{ .ConfirmationURL }}`.
+Request a fresh link from the deployed site after saving changes. Confirm that
+it opens the new password form on the deployed domain and that reusing the link
+offers another email without exposing a password form, even when signed in.
+
 Confirm the email provider, confirmation policy, and recovery-email delivery
 with a non-admin test account.
 

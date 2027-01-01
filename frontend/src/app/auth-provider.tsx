@@ -29,6 +29,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     let authVersion = 0;
+    let previousSession: Session | null = null;
     // A free Render instance may sleep between visits. Start waking it while
     // the user is still on the public/auth screen so the first workspace read
     // is less likely to become a 30-second timeout after sign-in.
@@ -41,8 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       setLoading(false);
       setError("");
-      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(true);
-      if (event === "SIGNED_OUT" || event === "SIGNED_IN") setPasswordRecovery(false);
+      // Supabase also emits SIGNED_IN when the same session regains focus.
+      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(!!nextSession);
+      else if (!nextSession || previousSession?.user.id !== nextSession.user.id ||
+        (event === "SIGNED_IN" && previousSession.access_token !== nextSession.access_token)) {
+        setPasswordRecovery(false);
+      }
+      previousSession = nextSession;
     });
     const versionAtStart = authVersion;
     void supabase.auth.getSession().then(({ data, error: sessionError }) => {

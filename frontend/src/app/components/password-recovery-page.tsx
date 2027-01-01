@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { authErrorMessage } from "../../lib/auth-navigation";
@@ -50,9 +50,12 @@ function RecoveryShell({ title, description, children }: { title: string; descri
 }
 
 export function ForgotPasswordPage() {
+  const { state } = useLocation();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(state?.expiredLink === true
+    ? "This email link has expired or was already used. Enter your email to get a new reset link."
+    : "");
   const [sent, setSent] = useState(false);
 
   async function submit(event: FormEvent) {
@@ -77,7 +80,7 @@ export function ForgotPasswordPage() {
       <AuthFeedback message={error} error />
       {sent ? (
         <>
-          <AuthFeedback message="If an account exists for that email, a reset link has been sent. Check your inbox and spam folder." />
+          <AuthFeedback message="If an account exists for that email, a reset link has been sent. Check your inbox and spam folder. Open the newest link only once." />
           <button
             type="button"
             className="min-h-11 text-sm font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground"
@@ -116,7 +119,7 @@ export function ForgotPasswordPage() {
 }
 
 export function ResetPasswordPage() {
-  const { session, loading, clearPasswordRecovery } = useAuth();
+  const { session, loading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -165,7 +168,7 @@ export function ResetPasswordPage() {
         </p>
       ) : complete ? (
         <AuthFeedback message="Your password has been updated. Sign in again with your new password." />
-      ) : !session ? (
+      ) : !session || !passwordRecovery ? (
         <>
           <p role="alert" className="mb-5 text-sm text-destructive">
             This reset link is missing or has expired. Request a new link to continue.
