@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, BookOpen, Check, FileText, FolderCheck, MessagesSquare } from "lucide-react";
+import { ArrowUpRight, BookOpen, Check, FileText, FolderCheck, Instagram, MessagesSquare } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
 import landscapeSmall from "../../assets/hero-landscape-640.webp";
 import landscapeLarge from "../../assets/hero-landscape-1280.webp";
@@ -394,7 +394,7 @@ export function LandingPage() {
               to="/signup"
               className="button-press inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Get started
+              Join beta
             </Link>
             <a
               href="#how-it-works"
@@ -752,9 +752,20 @@ export function LandingPage() {
 
           <div className="mt-6 flex flex-col justify-between gap-3 border-t border-white/10 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center">
             <p>© SkillSync. Make your next move with evidence.</p>
-            <a href="mailto:mann@akyrastudios.com" className="text-zinc-300 hover:text-white">
-              Contact Us
-            </a>
+            <div className="flex items-center gap-5 text-zinc-300">
+              <a
+                href="https://www.instagram.com/skillsync.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-10 items-center gap-1.5 hover:text-white focus-visible:outline-white"
+              >
+                <Instagram className="size-4" aria-hidden="true" />
+                Instagram
+              </a>
+              <a href="mailto:mann@akyrastudios.com" className="inline-flex min-h-10 items-center hover:text-white focus-visible:outline-white">
+                Contact Us
+              </a>
+            </div>
           </div>
         </div>
       </footer>

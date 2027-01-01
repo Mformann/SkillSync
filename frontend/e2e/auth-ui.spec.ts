@@ -12,6 +12,10 @@ test("landing page communicates the product clearly across breakpoints", async (
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/brand/skillsync-mark.svg");
   expect((await page.request.get("/brand/skillsync-mark.svg")).ok()).toBe(true);
   await expect(page.getByRole("link", { name: "Get started" }).first()).toHaveCSS("background-color", "rgb(17, 17, 17)");
+  const heroSignup = page.getByRole("region", { name: /make your next move with evidence/i })
+    .getByRole("link", { name: "Join beta", exact: true });
+  await expect(heroSignup).toBeVisible();
+  await expect(heroSignup).toHaveAttribute("href", "/signup");
   await expect(page.getByText("Requirement & evidence")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
@@ -29,6 +33,10 @@ test("landing page communicates the product clearly across breakpoints", async (
   const footerBrand = page.getByRole("contentinfo").getByRole("link", { name: "SkillSync home" });
   await expect(footerBrand).toContainText("skillsync");
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "Privacy policy" })).toBeVisible();
+  const instagram = page.getByRole("contentinfo").getByRole("link", { name: "Instagram" });
+  await expect(instagram).toBeVisible();
+  await expect(instagram).toHaveAttribute("href", "https://www.instagram.com/skillsync.ai/");
+  await expect(instagram).toHaveAttribute("target", "_blank");
   expect(errors).toEqual([]);
 });
 
