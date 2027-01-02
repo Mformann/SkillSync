@@ -58,7 +58,6 @@ export function DashboardPage() {
   const [latestAnalysisId, setLatestAnalysisId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
-  const [loadingHint, setLoadingHint] = useState("");
 
   const [targetJobRole, setTargetJobRole] = useState<string>("");
   const [targetCompany, setTargetCompany] = useState<string>("");
@@ -75,14 +74,10 @@ export function DashboardPage() {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const slowLoadTimer = window.setTimeout(() => {
-      setLoadingHint("The free API is waking up. Your workspace will appear as soon as it is ready.");
-    }, 6_000);
     const fetchData = async () => {
       try {
         setLoading(true);
         setLoadError("");
-        setLoadingHint("");
 
         const {
           data: { session },
@@ -212,14 +207,11 @@ export function DashboardPage() {
       } catch (error) {
         if (!active || axios.isCancel(error)) return;
         if (axios.isAxiosError(error) && error.response?.status === 401) {
-          setLoadError(
-            "Your session couldn't be verified by the API. Retry, or sign in again. If this continues, check the backend Supabase configuration.",
-          );
+          setLoadError("We couldn't verify your session. Please sign in again.");
         } else {
-          setLoadError("We couldn't load your dashboard. Check your connection and that the API is running, then retry.");
+          setLoadError("We couldn't load your dashboard. Please try again in a moment.");
         }
       } finally {
-        window.clearTimeout(slowLoadTimer);
         if (active) setLoading(false);
       }
     };
@@ -227,7 +219,6 @@ export function DashboardPage() {
     fetchData();
     return () => {
       active = false;
-      window.clearTimeout(slowLoadTimer);
       controller.abort();
     };
   }, [navigate, retryCount]);
@@ -267,8 +258,7 @@ export function DashboardPage() {
     return (
       <main className="flex min-h-[75vh] flex-col items-center justify-center px-6 text-center" role="status" aria-live="polite">
         <Loader2 className="size-7 animate-spin text-foreground" aria-hidden="true" />
-        <p className="mt-4 text-sm text-muted-foreground">{loadingHint || "Loading your dashboard"}</p>
-        <span className="sr-only">Loading dashboard</span>
+        <p className="mt-4 text-sm text-muted-foreground">Loading your dashboard…</p>
       </main>
     );
   }

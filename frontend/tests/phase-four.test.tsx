@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DashboardPage } from "../src/app/components/dashboard-page";
@@ -88,6 +88,31 @@ it("preserves package edits after a failed save or cancelled regeneration", asyn
 });
 
 describe("factual dashboard and gap views", () => {
+  it("keeps a single dashboard status during a slow request", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.get.mockReturnValue(new Promise(() => {}));
+      page(<DashboardPage />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+      expect(screen.getByRole("status").textContent).toBe("Loading your dashboard…");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    [401, "We couldn't verify your session. Please sign in again."],
+    [503, "We couldn't load your dashboard. Please try again in a moment."],
+  ])("offers a retry without technical details after a %i response", async (status, message) => {
+    mocks.get.mockRejectedValueOnce({ isAxiosError: true, response: { status } })
+      .mockResolvedValueOnce({ data: { recentHistory: [], historyCursor: null } });
+    page(<DashboardPage />);
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: /Welcome/ })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it.each([0, null])("shows an authoritative %s score without inventing a completion", async score => {
     mocks.get.mockImplementation(async (url: string) => ({ data: url === "/resume/all"
       ? [{ id: 23, filename: "fixture.docx", score: 78 }]
